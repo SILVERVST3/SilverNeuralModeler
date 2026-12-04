@@ -48,3 +48,6 @@ Veja [ETAPA5.md](ETAPA5.md). Exporte best.pt para .snm via Capture Lab; compile 
 
 ## Etapa 6 — engine compartilhada (prévia)
 Veja [ETAPA6.md](ETAPA6.md) para integração C++, kernel AVX2 com fallback, benchmark de instâncias estéreo e biblioteca local de modelos do Player. Nenhum outro repositório Silver foi alterado.
+
+## Etapa 7 — Drive paramétrico (prévia)
+Veja [ETAPA7.md](ETAPA7.md). Capture múltiplas posições, treine Drive MLP, exporte .snm e utilize o novo controle Drive no VST3. Validação em posições intermediárias não treinadas. Compressores e múltiplos controles ficam para próxima evolução.
