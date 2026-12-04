@@ -42,4 +42,6 @@ jobs:
           path: |
             host-smoke/*.json
             host-smoke/*.log
+            host-smoke/analysis/*.json
+            host-smoke/analysis/*.log
           if-no-files-found: error
