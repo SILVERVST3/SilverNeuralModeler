@@ -76,7 +76,7 @@ public:
         std::lock_guard<std::mutex> guard(producer);
         slots[writer]=m;
         writer=middle.exchange(writer|dirty,std::memory_order_acq_rel)&mask;
-        stored=bytes;modelName=name;parametric.store(m.arch==3);
+        stored=bytes;modelName=name;parametric.store(m.arch==3);modelRate.store(int(m.sampleRate));
         return true;
     }
     bool load(const juce::File& file) {
@@ -145,7 +145,7 @@ public:
     juce::AudioProcessorValueTreeState params;
     std::atomic<float> inputPeak{0},outputPeak{0},appliedLevel{1};
     std::atomic<bool> supported{false},parametric{false};
-    std::atomic<int> hostRate{0};
+    std::atomic<int> hostRate{0},modelRate{48000};
 private:
     static_assert(std::atomic<int>::is_always_lock_free && std::atomic<float>::is_always_lock_free,
         "Player requires lock-free atomics");
@@ -156,7 +156,7 @@ private:
     std::mutex producer;
     juce::MemoryBlock stored;
     juce::String modelName{"No model"};
-    silver::RateConfig rateConfig;
+    silver::RateBank rateConfig;
     std::array<silver::RateChannel,2> channels{};
     std::array<silver::DCBlocker,2> dcFilters{};
     std::atomic<float>* inParam=nullptr;
@@ -174,11 +174,12 @@ private:
         juce::ScopedNoDenormals noDenormals;
         if(middle.load(std::memory_order_acquire)&dirty) {
             reader=middle.exchange(reader,std::memory_order_acq_rel)&mask;
-            for(auto& c:channels)c.changeModel(slots[reader]);
+            for(auto& c:channels)c.changeModel(slots[reader],rateConfig.get(slots[reader]));
             for(auto& dc:dcFilters)dc.reset();
             levelMatcher.reset();
         }
         auto& model=slots[reader];
+        const auto& nativeConfig=rateConfig.get(model);
         const int count=juce::jmin(2,getTotalNumInputChannels(),b.getNumChannels());
         for(int c=count;c<b.getNumChannels();++c)b.clear(c,0,b.getNumSamples());
         const bool active=supported.load()&&model.arch!=0;
@@ -197,7 +198,7 @@ private:
             for(int c=0;c<count;++c) {
                 float x=b.getSample(c,n);
                 if(!std::isfinite(x))x=0.f;
-                auto frame=channels[c].process(x,ig,d,model,rateConfig);
+                auto frame=supported.load(std::memory_order_relaxed)?channels[c].process(x,ig,d,model,nativeConfig):silver::RateChannel::Frame{x,x};
                 dryFrames[c]=frame.dry;
                 if(active) {
                     float v=std::isfinite(frame.wet)?frame.wet:0.f;
@@ -267,7 +268,7 @@ public:
                     auto file=fc.getResult();
                     if(file.existsAsFile()&&!safe->processor.load(file))
                         juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,"Invalid model",
-                            "Only valid Silver MLP/TCN/Drive/LSTM/GRU .snm files at 48 kHz are supported.");
+                            "Use valid Silver models at 48 kHz, or MLP/TCN at 96/192 kHz.");
                 });
         };
         libraryButton.setButtonText("LIBRARY");
@@ -321,7 +322,7 @@ public:
     }
 private:
     void timerCallback() override {
-        status.setText(processor.name()+(processor.supported.load()?(" | "+juce::String(processor.hostRate.load()/1000.0,1)+" kHz / model 48 kHz"):" | DRY ONLY — unsupported sample rate"),juce::dontSendNotification);
+        status.setText(processor.name()+(processor.supported.load()?(" | "+juce::String(processor.hostRate.load()/1000.0,1)+" kHz / model "+juce::String(processor.modelRate.load()/1000)+" kHz"):" | DRY ONLY — unsupported sample rate"),juce::dontSendNotification);
         drive.setEnabled(processor.parametric.load());
         auto db=[](float x){return juce::String(juce::Decibels::gainToDecibels(x,-100.f),1);};
         meters.setText("IN "+db(processor.inputPeak.load())+" dBFS       OUT "+db(processor.outputPeak.load())+" dBFS       LEVEL "+db(processor.appliedLevel.load())+" dB",juce::dontSendNotification);

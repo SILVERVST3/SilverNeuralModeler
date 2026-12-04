@@ -104,7 +104,7 @@ def evaluate(model, pair, start, end, device, length):
 
 def render(model, pair, start, end, device, output, block=4096):
     model.eval()
-    with sf.SoundFile(str(output), mode='w', samplerate=48000, channels=1,
+    with sf.SoundFile(str(output), mode='w', samplerate=pair.sample_rate, channels=1,
                       format='WAV', subtype='FLOAT') as f, torch.no_grad():
         for i in range(start,end,block):
             x,_ = pair.read(i,min(block,end-i))
@@ -115,9 +115,12 @@ def render(model, pair, start, end, device, output, block=4096):
 
 
 def train(args):
+    rate = getattr(args, 'sample_rate', 48000)
+    if rate not in (48000, 96000, 192000):
+        raise ValueError('Unsupported sample rate.')
     if not (1 <= args.epochs <= 10000 and 1 <= args.steps <= 10000 and
             1 <= args.batch <= 64 and 64 <= args.length <= 4096 and
-            1 <= args.threads <= 64 and 0 < args.lr <= .1 and 0 <= args.max_delay <= 48000
+            1 <= args.threads <= 64 and 0 < args.lr <= .1 and 0 <= args.max_delay <= rate
             and 0 <= args.seed < 2**31):
         raise ValueError('Invalid training parameters.')
     torch.set_num_threads(args.threads)
@@ -128,13 +131,13 @@ def train(args):
     best_path = out/'best.pt'
     if not args.resume and (checkpoint.exists() or best_path.exists()):
         raise ValueError('Output already contains a model. Use --resume or a new directory.')
-    with Pair(args.dry,args.wet,args.delay,args.max_delay) as pair:
+    with Pair(args.dry,args.wet,args.delay,args.max_delay,sample_rate=rate) as pair:
         # Disjoint contiguous validation region, with 8-sample guard to prevent shared context.
         split = int(pair.frames*.8)
         val_start = split+8
         if split < args.length or pair.frames-val_start < args.length:
             raise ValueError('Not enough aligned samples for training/validation blocks.')
-        config = dict(version='0.2.0', model=args.model, sample_rate=48000, context=8,
+        config = dict(version='0.2.0', model=args.model, sample_rate=rate, context=8,
                       delay=pair.delay, dry_sha256=fingerprint(args.dry), wet_sha256=fingerprint(args.wet),
                       frames=pair.frames, split=split, length=args.length, batch=args.batch,
                       steps=args.steps, seed=args.seed, lr=args.lr)
@@ -191,7 +194,7 @@ def train(args):
         best_state = load_checkpoint(best_path)
         model.load_state_dict(best_state['weights'])
         render(model,pair,val_start,pair.frames,device,out/'validation_model.wav')
-        with sf.SoundFile(str(out/'validation_target.wav'),mode='w',samplerate=48000,channels=1,
+        with sf.SoundFile(str(out/'validation_target.wav'),mode='w',samplerate=rate,channels=1,
                           format='WAV',subtype='FLOAT') as f:
             for i in range(val_start,pair.frames,4096):
                 _,y = pair.read(i,min(4096,pair.frames-i))
@@ -216,7 +219,9 @@ def main():
     p.add_argument('--threads',type=int,default=6)
     p.add_argument('--lr',type=float,default=.003)
     p.add_argument('--seed',type=int,default=2026)
-    p.add_argument('--delay',type=int)
+    p.add_argument('--sample-rate',type=int,choices=[48000,96000,192000],default=48000,
+                   help='Native capture rate; 96/192 kHz are offline experiments only.')
+    p.add_argument('--delay',type=int,help='Alignment delay in samples at the selected rate.')
     p.add_argument('--max-delay',type=int,default=4800)
     p.add_argument('--resume',action='store_true')
     p.add_argument('--stop-file',help='Stop between epochs when this file exists.')

@@ -44,22 +44,25 @@ def estimate_delay(x, y, max_delay):
 
 
 class Pair:
-    def __init__(self, dry, wet, delay=None, max_delay=4800):
+    def __init__(self, dry, wet, delay=None, max_delay=4800, sample_rate=48000):
+        if sample_rate not in (48000, 96000, 192000):
+            raise ValueError('Unsupported training sample rate.')
+        self.sample_rate = sample_rate
         self.x = sf.SoundFile(str(dry))
         try:
             self.y = sf.SoundFile(str(wet))
             for f in (self.x, self.y):
-                if f.format not in ('WAV', 'WAVEX', 'RF64') or f.channels != 1 or f.samplerate != 48000:
-                    raise ValueError('Both files must be mono WAV at 48 kHz; no independent normalization.')
+                if f.format not in ('WAV', 'WAVEX', 'RF64') or f.channels != 1 or f.samplerate != sample_rate:
+                    raise ValueError(f'Both files must be mono WAV at {sample_rate} Hz; no independent normalization.')
             if delay is None:
-                n = min(len(self.x), len(self.y), 20*48000)
+                n = min(len(self.x), len(self.y), 20*sample_rate)
                 self.delay, self.correlation = estimate_delay(self.x.read(n, dtype='float32'),
                                                                self.y.read(n, dtype='float32'), max_delay)
             else:
                 self.delay, self.correlation = int(delay), None
             self.x0, self.y0 = max(0,-self.delay), max(0,self.delay)
             self.frames = min(len(self.x)-self.x0, len(self.y)-self.y0)
-            if self.frames < 4800:
+            if self.frames < sample_rate//10:
                 raise ValueError('Aligned overlap must exceed 0.1 second.')
         except Exception:
             self.close()

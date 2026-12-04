@@ -36,6 +36,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & build-test/Release/neural_parity.exe fixtures/gru8.snm fixtures/gru8.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build-test/Release/neural_parity.exe fixtures/mlp_96000.snm fixtures/mlp_96000.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build-test/Release/neural_parity.exe fixtures/tcn_192000.snm fixtures/tcn_192000.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Benchmark native-rate stereo processing
+        shell: pwsh
+        run: |
+          & build-test/Release/neural_high_rate.exe --benchmark | Out-File -Encoding utf8 native_rate_benchmark.csv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content native_rate_benchmark.csv
       - name: Benchmark stereo engine instances
         shell: pwsh
         run: |
@@ -46,7 +56,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Silver-Neural-Engine-Benchmark
-          path: engine_performance.csv
+          path: |
+            engine_performance.csv
+            native_rate_benchmark.csv
           if-no-files-found: error
       - name: Configure VST3
         run: cmake -S player -B build-player -A x64
