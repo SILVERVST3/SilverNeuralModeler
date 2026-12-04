@@ -11,25 +11,69 @@
 namespace silver {
 constexpr std::size_t maxWeights=1409, maxBytes=20+4*maxWeights;
 static_assert(sizeof(float)==4 && std::numeric_limits<float>::is_iec559,"IEEE float32 required");
+using Controls=std::array<float,4>;
+inline constexpr Controls defaultControls{{.5f,.5f,.5f,.5f}};
 struct Model {
-    uint32_t arch=0, sampleRate=48000;
+    uint32_t arch=0, sampleRate=48000, controlCount=0;
+    std::array<std::array<char,257>,4> controlNames{};
     std::array<float,maxWeights> weights{};
 };
 inline uint32_t u32(const uint8_t* p) noexcept {
     return uint32_t(p[0]) | uint32_t(p[1])<<8 | uint32_t(p[2])<<16 | uint32_t(p[3])<<24;
 }
+// Validate UTF-8, excluding control characters and overlong/surrogate encodings.
+inline bool validLabel(const uint8_t* p,std::size_t n) noexcept {
+    if(!n||n>256)return false;
+    std::size_t i=0,characters=0;
+    while(i<n) {
+        uint32_t c=p[i++];int more=0;uint32_t minimum=0;
+        if(c<0x80){}
+        else if(c>=0xc2&&c<=0xdf){c&=31;more=1;minimum=0x80;}
+        else if(c>=0xe0&&c<=0xef){c&=15;more=2;minimum=0x800;}
+        else if(c>=0xf0&&c<=0xf4){c&=7;more=3;minimum=0x10000;}
+        else return false;
+        for(int j=0;j<more;++j){
+            if(i>=n||(p[i]&0xc0)!=0x80)return false;
+            c=(c<<6)|(p[i++]&63);
+        }
+        if(c<minimum||c<32||(c>=127&&c<160)||(c>=0xd800&&c<=0xdfff)||c>0x10ffff)return false;
+        if(++characters>64)return false;
+    }
+    return true;
+}
 inline bool decode(const void* bytes,std::size_t size,Model& out) noexcept {
     if (!bytes || size<20 || size>maxBytes) return false;
     const auto* p=static_cast<const uint8_t*>(bytes);
-    if (std::memcmp(p,"SILVERN1",8)!=0) return false;
+    const bool multi=std::memcmp(p,"SILVERN2",8)==0;
+    if (!multi && std::memcmp(p,"SILVERN1",8)!=0) return false;
     const auto rate=u32(p+12);
     if (rate!=48000 && rate!=96000 && rate!=192000) return false;
     const auto arch=u32(p+8), count=u32(p+16);
-    if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)||(arch==4 && count==361)||(arch==5 && count==273)) || size!=20+4*count) return false;
-    if (rate!=48000 && arch!=1 && arch!=2) return false;
     Model candidate; candidate.arch=arch; candidate.sampleRate=rate;
+    std::size_t offset=20;
+    if(multi) {
+        constexpr std::size_t header=24+4*257;
+        if(size<header||arch!=6)return false;
+        const auto n=u32(p+20);
+        if(n<2||n>4||count!=353+32*n||size!=header+4*count)return false;
+        candidate.controlCount=n;offset=header;
+        for(unsigned j=0;j<4;++j) {
+            const auto* label=p+24+j*257;
+            std::size_t len=0;while(len<257&&label[len]!=0)++len;
+            if(len==257||(j<n?!validLabel(label,len):len!=0))return false;
+            for(std::size_t k=len;k<257;++k)if(label[k]!=0)return false;
+            if(j<n) {
+                std::memcpy(candidate.controlNames[j].data(),label,len);
+                for(unsigned k=0;k<j;++k)
+                    if(candidate.controlNames[k]==candidate.controlNames[j])return false;
+            }
+        }
+    } else {
+        if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)||(arch==4 && count==361)||(arch==5 && count==273)) || size!=20+4*count) return false;
+        if (rate!=48000 && arch!=1 && arch!=2) return false;
+    }
     for (uint32_t i=0;i<count;++i) {
-        auto bits=u32(p+20+4*i);
+        auto bits=u32(p+offset+4*i);
         float v; std::memcpy(&v,&bits,4);
         if (!std::isfinite(v)||std::abs(v)>1000.f) return false;
         candidate.weights[i]=v;
@@ -86,13 +130,26 @@ struct Channel {
         float y=dot(w+11*n,hidden.data(),8)+w[11*n+8];
         return std::isfinite(y)?y:0.f;
     }
-    float process(float x,const Model& m,float drive=.5f) noexcept {
+    float process(float x,const Model& m,float drive=.5f,const Controls& controls=defaultControls) noexcept {
         if(!std::isfinite(x)) x=0.f;
         if(m.arch==0) return x;
         if(m.arch==4||m.arch==5)return recurrent(x,m);
         for(int i=0;i<8;++i) input[i]=input[i+1];
         input[8]=x;
         const auto* w=m.weights.data();
+        if(m.arch==6) {
+            const unsigned n=m.controlCount;
+            if(n<2||n>4)return 0.f;
+            std::array<float,13> features{};
+            std::copy(input.begin(),input.end(),features.begin());
+            for(unsigned k=0;k<n;++k)
+                features[9+k]=std::isfinite(controls[k])?std::clamp(controls[k],0.f,1.f):.5f;
+            const unsigned stride=9+n,bias=32*stride,head=bias+32;
+            float out=w[head+32];
+            for(unsigned j=0;j<32;++j)
+                out+=w[head+j]*std::tanh(w[bias+j]+dot(w+j*stride,features.data(),stride));
+            return std::isfinite(out)?out:0.f;
+        }
         if(m.arch==3) {
             drive=std::isfinite(drive)?std::clamp(drive,0.f,1.f):.5f;
             float out=w[384];

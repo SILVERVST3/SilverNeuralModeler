@@ -66,3 +66,6 @@ Veja [ETAPA11.md](ETAPA11.md): Auto Level RMS vinculado, comparação A/B com c�
 
 ## Etapa 12A — oversampling neural (experimental offline)
 Veja [ETAPA12.md](ETAPA12.md): treino MLP/TCN com capturas nativas a 96/192 kHz, renderização offline e benchmark de aliasing. A etapa 12B habilita exportação SNM e reprodução na taxa nativa 48/96/192 kHz para MLP/TCN, com atraso comum compensado e testes de aliasing em C++. Demais arquiteturas permanecem a 48 kHz.
+
+## Etapa 13A — redes multiparamétricas offline (prévia)
+Veja [ETAPA13.md](ETAPA13.md): MultiMLP de 2–4 controles, capturas nativas, treino/validação/teste separados, retomada e renderização offline. A etapa 13B acrescenta exportação SILVERN2 e Player com quatro slots de automação, nomes de controles no painel e preservação de SILVERN1.

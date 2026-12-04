@@ -52,3 +52,13 @@ for name,rate in [('mlp',96000),('tcn',192000)]:
     with torch.no_grad():
         y=m(torch.nn.functional.pad(x,(8,0))[None])[0]
     np.savetxt(out/(stem+'.txt'),torch.stack((x,y),1).numpy(),fmt='%.9g')
+
+from multiparametric_model import MultiMLP
+for n,rate in [(2,48000),(3,96000),(4,192000)]:
+    m=MultiMLP(n).eval();stem=f'multi_{n}'
+    ck=out/(stem+'.pt')
+    torch.save(dict(config=dict(model='multi_mlp',sample_rate=rate,context=8,controls=[f'P{i+1}' for i in range(n)]),weights=m.state_dict()),ck)
+    export_model(ck,out/(stem+'.snm'))
+    c=torch.rand(1,len(x),n)
+    with torch.no_grad():y=m(torch.nn.functional.pad(x,(8,0))[None],c)[0]
+    np.savetxt(out/(stem+'.txt'),torch.cat((x[:,None],y[:,None],c[0]),1).numpy(),fmt='%.9g')
