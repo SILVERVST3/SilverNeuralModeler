@@ -33,3 +33,6 @@ Use `--adapter` somente depois de verificar a lista de adaptadores. Configuraç�
 DirectML está em manutenção e o pacote escolhido usa PyTorch 2.3.1; não atualizar torch de forma independente. A instalação Windows, as operações em RX 580 e o tempo real VST3 ainda precisam ser validados. O benchmark local foi executado em Linux CPU com PyTorch 2.10, não no computador alvo. Consulte https://learn.microsoft.com/en-us/windows/ai/directml/gpu-pytorch-windows e https://github.com/microsoft/DirectML.
 
 Próximas fases: WAV pareados e alinhamento, engine e checkpoints, interface Qt, captura e validação de áudio real, exportação e inferência C++/JUCE, modelagem paramétrica. LSTM/GRU ficam para testes posteriores de compatibilidade.
+
+## Etapa 2 (branch de desenvolvimento)
+Consulte [ETAPA2.md](ETAPA2.md) para instalação, treinamento com WAV, checkpoints e análise A/B. A validação Windows/DirectML da nova engine ainda está pendente.
