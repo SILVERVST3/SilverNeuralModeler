@@ -10,6 +10,8 @@ def worker(name,argv):
         from capture_audio import main
     elif name=='export_model':
         from export_model import main
+    elif name=='final_validator':
+        from final_validator import main
     elif name=='project_generator':
         from project_generator import main
     elif name=='auto_refine':
