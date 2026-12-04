@@ -9,3 +9,13 @@ benchmark_cpu.json
 runs/
 demo/
 *.pt
+
+# Distribution build outputs
+/build-test/
+/build-player/
+/dist/
+/build/
+/installer-output/
+/release-stage/
+/fixtures/
+*.spec
