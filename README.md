@@ -57,3 +57,6 @@ Veja [ETAPA8.md](ETAPA8.md) para suporte multi-rate do Player, latência compens
 
 ## Etapa 9 — Silver Neural Dynamics (prévia)
 Veja [ETAPA9.md](ETAPA9.md) para LSTM/GRU, treinamento recorrente, exportação e inferência stateful. O treino usa CPU e WAVs independentes; fidelidade de compressores e validação em DAW ainda pendentes.
+
+## Etapa 10 — distribuição Windows 1.0.0-preview
+Veja [ETAPA10.md](ETAPA10.md) para pacote experimental CPU-only, VST3 opcional, modelos sintéticos, instalação e preservação de projetos. Artefato disponível somente após validação de build e instalação. Não assinado; revisão de licenças pendente.
