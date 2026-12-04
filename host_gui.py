@@ -14,7 +14,7 @@ from capture_gui import CapturePlot
 class HostDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.7')
+        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.8')
         self.resize(950,720)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -67,13 +67,14 @@ class HostDialog(QDialog):
         self.sweep_button=QPushButton('CAPTURA PARAMÉTRICA');self.sweep_button.clicked.connect(self.start_sweep);row.addWidget(self.sweep_button)
         self.auto_train_button=QPushButton('AUTO TRAINER');self.auto_train_button.clicked.connect(self.start_training);row.addWidget(self.auto_train_button)
         self.project_button=QPushButton('GERAR PROJETO VST3');self.project_button.clicked.connect(self.start_project);row.addWidget(self.project_button)
+        self.validate_button=QPushButton('VALIDAR VST3');self.validate_button.clicked.connect(self.start_validation);row.addWidget(self.validate_button)
         self.open=QPushButton('Abrir pasta da captura');self.open.setEnabled(False);row.addWidget(self.open)
         self.open.clicked.connect(lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.last_folder))) if self.last_folder else None)
         self.curve=QComboBox();self.curve.addItems(['Resposta em frequência','Curva de ganho / nível'])
         layout.addWidget(self.curve);self.plot=CapturePlot();layout.addWidget(self.plot,1)
         self.curve.currentIndexChanged.connect(self.change_plot)
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(1000);layout.addWidget(self.log,1)
-        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button,self.train_epochs,self.refine_rounds,self.auto_train_button,self.project_button]
+        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button,self.train_epochs,self.refine_rounds,self.auto_train_button,self.project_button,self.validate_button]
         self.buttons=[]
 
     def add_path(self,form,label,edit,kind):
@@ -244,6 +245,37 @@ class HostDialog(QDialog):
             self.launch('project',program,args)
         except (OSError,ValueError,KeyError,TypeError) as e:self.status.setText(str(e))
 
+    def start_validation(self):
+        if self.operation:return
+        try:
+            host,original=self.paths()
+            if self.selected_bundle!=str(original) or self.inspected_class!=self.classes.currentData() or self.inspected_class is None:
+                raise ValueError('Identifique e leia os parâmetros do plugin original primeiro.')
+            generated=QFileDialog.getExistingDirectory(self,'Selecione o bundle .vst3 compilado')
+            if not generated:return
+            if Path(generated).suffix.lower()!='.vst3':raise ValueError('Selecione a pasta .vst3, não sua pasta pai.')
+            dry,_=QFileDialog.getOpenFileName(self,'Áudio novo, fora do treinamento','','WAV (*.wav)')
+            if not dry:return
+            run=QFileDialog.getExistingDirectory(self,'Resultado do Auto Refinement para verificar hashes')
+            if not run:return
+            text,ok=QInputDialog.getText(self,'Parâmetros do gerado','Índices=valores normalizados separados por espaços (vazio = padrão):')
+            if not ok:return
+            from host_capture import setting
+            generated_params=[setting(p) for p in text.split()]
+            parent=QFileDialog.getExistingDirectory(self,'Pasta pai dos resultados')
+            if not parent:return
+            if QMessageBox.question(self,'Validação local','Confirma autorização para ambos os efeitos, áudio independente e alinhamento/latência revisados?')!=QMessageBox.StandardButton.Yes:return
+            import uuid
+            dest=Path(parent)/('validation-'+uuid.uuid4().hex[:8])
+            args=[str(ROOT/'final_validator.py'),str(host),str(original),generated,dry,str(dest),
+                  '--original-index',str(self.inspected_class),'--training-run',run,'--authorized','--alignment-confirmed']
+            for k,v in self.selected_settings():args+=['--original-param',f'{k}={v:.8g}']
+            for k,v in generated_params:args+=['--generated-param',f'{k}={v:.8g}']
+            program,args=worker_command(args)
+            self.last_folder=dest;self.open.setEnabled(False)
+            self.launch('validation',program,args)
+        except (OSError,ValueError,TypeError,RuntimeError) as e:self.status.setText(str(e))
+
     def change_plot(self,index):
         self.plot.kind='response' if index==0 else 'level';self.plot.update()
 
@@ -281,6 +313,9 @@ class HostDialog(QDialog):
                 report=json.loads(self.result_path.read_text(encoding='utf-8-sig'))
                 self.load_parameters(report['parameters']);self.inspected_class=self.classes.currentData()
                 message=f'{len(self.parameters)} parâmetros. Marque somente os que deseja alterar.'
+            elif op=='validation':
+                r=json.loads((self.last_folder/'final_validation.json').read_text(encoding='utf-8'))
+                message=f"Validação compilada: ESR {r['metrics']['esr']:.5g} | SNR {r['metrics']['snr_db']:.2f} dB | {'meta atingida neste áudio' if r['quality_target_met'] else 'meta não atingida'}"
             elif op=='project':
                 r=json.loads((self.last_folder/'ValidationReport.json').read_text(encoding='utf-8'))
                 message=f"Projeto gerado: {r['product_name']} | código {r['plugin_code']} | {'experimental' if r['experimental'] else 'meta de seleção atingida'} | compile pelo GitHub Actions."
