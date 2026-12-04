@@ -1,6 +1,5 @@
 """Generate calibrated digital capture signals and measure aligned device/model outputs."""
 import argparse
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -172,10 +171,13 @@ def measure(dry, output, manifest, delay=None, max_delay=4800):
                          near_full_scale_samples=int(np.count_nonzero(np.abs(b)>=.999)),
                          **target))
     return dict(version=VERSION,sample_rate=RATE,delay_samples=delay,
-                delay_ms=1000*delay/RATE,alignment_correlation=corr,rows=rows)
+                delay_ms=1000*delay/RATE,alignment_correlation=corr,
+                measurement_sha256=m['measurement_sha256'],rows=rows)
 
 
 def compare_reports(reference,model):
+    if reference.get('measurement_sha256') != model.get('measurement_sha256') or not reference.get('measurement_sha256'):
+        raise ValueError('Reports must refer to the same measurement source.')
     if len(reference['rows'])!=len(model['rows']):
         raise ValueError('Incompatible measurement reports.')
     rows=[]
@@ -188,7 +190,7 @@ def compare_reports(reference,model):
                          reference_thd_percent=a['thd_percent'],model_thd_percent=b['thd_percent'],
                          thd_error_percentage_points=None if a['thd_percent'] is None or b['thd_percent'] is None
                          else b['thd_percent']-a['thd_percent']))
-    return dict(rows=rows,mean_absolute_gain_error_db=float(np.mean([abs(r['gain_error_db']) for r in rows])))
+    return dict(measurement_sha256=reference['measurement_sha256'],rows=rows,mean_absolute_gain_error_db=float(np.mean([abs(r['gain_error_db']) for r in rows])))
 
 
 def render_model(model_path, dry, output, threads=6, block=4096):
@@ -230,7 +232,9 @@ def render_model(model_path, dry, output, threads=6, block=4096):
 
 
 def write_report(path,obj):
-    Path(path).write_text(json.dumps(obj,indent=2,allow_nan=False),encoding='utf-8')
+    payload=json.dumps(obj,indent=2,allow_nan=False)
+    with Path(path).open('x',encoding='utf-8') as f:
+        f.write(payload)
 
 
 def main():
