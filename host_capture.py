@@ -88,8 +88,19 @@ def main():
     c.add_argument('--class-index',type=int,default=0);c.add_argument('--param',action='append',type=setting,default=[])
     c.add_argument('--seconds',type=int,default=60);c.add_argument('--timeout',type=int,default=300)
     c.add_argument('--authorized',action='store_true');c.add_argument('--analyze',action='store_true')
+    w=sub.add_parser('sweep');w.add_argument('host');w.add_argument('bundle');w.add_argument('folder')
+    w.add_argument('--class-index',type=int,default=0);w.add_argument('--control',type=int,required=True)
+    w.add_argument('--param',action='append',type=setting,default=[])
+    w.add_argument('--seconds',type=int,default=30);w.add_argument('--timeout',type=int,default=300)
+    w.add_argument('--threshold',type=float,default=.03);w.add_argument('--max-extra',type=int,choices=[0,1,2],default=2)
+    w.add_argument('--authorized',action='store_true')
     a=p.parse_args()
-    result=discover(a.roots or defaults()) if a.mode=='scan' else capture(a.host,a.bundle,a.folder,a.class_index,a.param,a.seconds,a.timeout,a.authorized,a.analyze)
+    if a.mode=='scan':result=discover(a.roots or defaults())
+    elif a.mode=='capture':result=capture(a.host,a.bundle,a.folder,a.class_index,a.param,a.seconds,a.timeout,a.authorized,a.analyze)
+    else:
+        from adaptive_capture import sweep
+        result=sweep(a.host,a.bundle,a.folder,a.class_index,a.control,a.param,a.seconds,a.timeout,
+                     a.authorized,a.threshold,a.max_extra)
     print(json.dumps(result,indent=2,ensure_ascii=False,allow_nan=False))
 
 if __name__=='__main__':main()
