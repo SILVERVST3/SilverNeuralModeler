@@ -95,10 +95,12 @@ struct RateChannel {
     };
     struct Frame {float dry,wet;};
     Ring raw,driven,control,neural;
+    std::array<Ring,4> multiControls;
     Channel engine;
     int64_t hostIndex=0,nextModel=0;
     void reset(const Model& m) noexcept {
         raw.clear();driven.clear();control.clear();neural.clear();
+        for(auto& r:multiControls)r.clear();
         hostIndex=nextModel=0;engine.reset(m);
     }
     // A model change preserves the host clock and dry delay. Reset wet history only.
@@ -108,13 +110,14 @@ struct RateChannel {
         // Skip old input on a rate change; wet settles from reset state.
         nextModel=(hostIndex*cfg.up+cfg.down-1)/cfg.down;
     }
-    Frame process(float x,float gain,float drive,const Model& m,const RateConfig& cfg) noexcept {
+    Frame process(float x,float gain,float drive,const Model& m,const RateConfig& cfg,const Controls& values=defaultControls) noexcept {
         if(!std::isfinite(x))x=0;
         if(!cfg.valid)return {x,x};
         const auto n=hostIndex++;
         raw.put(n,x);driven.put(n,x*gain);control.put(n,drive);
+        if(m.arch==6)for(unsigned k=0;k<m.controlCount&&k<4;++k)multiControls[k].put(n,values[k]);
         if(cfg.rate==cfg.modelRate) {
-            const float y=engine.process(x*gain,m,drive);
+            const float y=engine.process(x*gain,m,drive,values);
             neural.put(n,std::isfinite(y)?y:0.f);
             const auto delayed=n-cfg.latency;
             return delayed<0?Frame{0,0}:Frame{raw.get(delayed),neural.get(delayed)};
@@ -125,7 +128,10 @@ struct RateChannel {
             const float f=float(pos%cfg.up)/cfg.up;
             const float d=control.get(i)*(1-f)+control.get(i+1)*f;
             const float v=driven.interpolate(pos,cfg.up,cfg.in);
-            float y=engine.process(v,m,d);
+            Controls c=defaultControls;
+            if(m.arch==6)for(unsigned k=0;k<m.controlCount&&k<4;++k)
+                c[k]=multiControls[k].get(i)*(1-f)+multiControls[k].get(i+1)*f;
+            float y=engine.process(v,m,d,c);
             if(!std::isfinite(y))y=0;
             neural.put(nextModel++,y);
         }

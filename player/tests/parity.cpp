@@ -23,7 +23,9 @@ int main(int argc,char** argv) {
     float x,y,d=.5f; std::size_t n=0; double maxError=0;
     while(fixture>>x>>y) {
         if(m.arch==3 && !(fixture>>d))return 8;
-        float actual=c.process(x,m,d);
+        Controls controls=defaultControls;
+        if(m.arch==6)for(unsigned k=0;k<m.controlCount;++k)if(!(fixture>>controls[k]))return 9;
+        float actual=c.process(x,m,d,controls);
         if(!std::isfinite(actual)) return 5;
         maxError=std::max(maxError,std::abs(double(actual)-y));
         ++n;
@@ -32,6 +34,6 @@ int main(int argc,char** argv) {
     if(!fixture.eof()||n<1000||maxError>3e-5) return 6;
     // Invalid model must not mutate the current model.
     auto copy=m;data[0]=0;
-    if(decode(data.data(),data.size(),m)||m.arch!=copy.arch||m.sampleRate!=copy.sampleRate||m.weights!=copy.weights) return 7;
+    if(decode(data.data(),data.size(),m)||m.arch!=copy.arch||m.sampleRate!=copy.sampleRate||m.weights!=copy.weights||m.controlCount!=copy.controlCount||m.controlNames!=copy.controlNames) return 7;
     return 0;
 }

@@ -46,7 +46,13 @@ def test_train_resume_render(tmp_path):
     x,sr=sf.read(out/'a.wav');y,_=sf.read(out/'b.wav');z,_=sf.read(out/'c.wav');w,_=sf.read(out/'d.wav')
     assert sr==48000 and len(x)==48000 and np.isfinite(x).all()
     assert np.allclose(x,z,atol=2e-6) and not np.allclose(x,y) and not np.allclose(x,w)
-    with pytest.raises(ValueError):export_model(out/'best.pt',out/'unsupported.snm')
+    import struct
+    snm=out/'multi.snm'
+    assert export_model(out/'best.pt',snm)==417
+    data=snm.read_bytes()
+    assert struct.unpack('<8sIIII',data[:24])==(b'SILVERN2',6,48000,417,2)
+    assert data[24:29]==b'Drive' and data[281:287]==b'Output'
+    assert len(data)==24+4*257+417*4
     a.epochs=4;a.lr=.01
     with pytest.raises(ValueError,match='Resume'):train(a)
 
