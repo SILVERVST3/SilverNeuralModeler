@@ -38,7 +38,7 @@ def call(exe,args,report,log,timeout):
     if r.returncode!=0:raise RuntimeError('VST3 worker failed; see '+str(log))
     return json.loads(Path(report).read_text(encoding='utf-8-sig'))
 
-def capture(exe,bundle,folder,index=0,params=(),seconds=60,timeout=300,authorized=False):
+def capture(exe,bundle,folder,index=0,params=(),seconds=60,timeout=300,authorized=False,analyze=False):
     if not authorized:raise ValueError('Confirm authorization to capture this plugin.')
     exe,bundle,folder=[Path(x).expanduser().resolve() for x in (exe,bundle,folder)]
     if not exe.is_file() or not bundle.exists() or bundle.suffix.lower()!='.vst3':
@@ -69,6 +69,11 @@ def capture(exe,bundle,folder,index=0,params=(),seconds=60,timeout=300,authorize
                  declared_latency_samples={k:v['latency_samples'] for k,v in results.items()},
                  note='Declared plugin latency used for measurement; verify alignment before training.')
     write_report(folder/'capture_run.json',summary)
+    if analyze:
+        from auto_analyzer import run_probes
+        print('Executing seven behavioral probes...',flush=True)
+        result=run_probes(exe,bundle,index,params,folder/'analysis',measurement,timeout,classes[index]['identifier'])
+        summary['analyzer']=result
     return summary
 
 def setting(value):
@@ -82,9 +87,9 @@ def main():
     c=sub.add_parser('capture');c.add_argument('host');c.add_argument('bundle');c.add_argument('folder')
     c.add_argument('--class-index',type=int,default=0);c.add_argument('--param',action='append',type=setting,default=[])
     c.add_argument('--seconds',type=int,default=60);c.add_argument('--timeout',type=int,default=300)
-    c.add_argument('--authorized',action='store_true')
+    c.add_argument('--authorized',action='store_true');c.add_argument('--analyze',action='store_true')
     a=p.parse_args()
-    result=discover(a.roots or defaults()) if a.mode=='scan' else capture(a.host,a.bundle,a.folder,a.class_index,a.param,a.seconds,a.timeout,a.authorized)
+    result=discover(a.roots or defaults()) if a.mode=='scan' else capture(a.host,a.bundle,a.folder,a.class_index,a.param,a.seconds,a.timeout,a.authorized,a.analyze)
     print(json.dumps(result,indent=2,ensure_ascii=False,allow_nan=False))
 
 if __name__=='__main__':main()
