@@ -21,3 +21,13 @@ for name,cls in MODELS.items():
     with torch.no_grad():
         y=m(torch.nn.functional.pad(x,(8,0))[None])[0]
     np.savetxt(out/(name+'.txt'),torch.stack((x,y),1).numpy(),fmt='%.9g')
+
+from parametric_model import DriveMLP
+m=DriveMLP().eval()
+checkpoint=out/'drive_mlp.pt'
+torch.save(dict(config=dict(model='drive_mlp',sample_rate=48000,context=8,control='drive'),weights=m.state_dict()),checkpoint)
+export_model(checkpoint,out/'drive_mlp.snm')
+d=torch.linspace(0,1,len(x))
+with torch.no_grad():
+    y=m(torch.nn.functional.pad(x,(8,0))[None],d[None])[0]
+np.savetxt(out/'drive_mlp.txt',torch.stack((x,y,d),1).numpy(),fmt='%.9g')
