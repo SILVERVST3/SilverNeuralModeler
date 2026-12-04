@@ -267,7 +267,7 @@ public:
                     auto file=fc.getResult();
                     if(file.existsAsFile()&&!safe->processor.load(file))
                         juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,"Invalid model",
-                            "Only valid Silver MLP/TCN/Drive/LSTM/GRU .snm files at 48 kHz are supported.");
+                            "Only valid Silver MLP/TCN/Drive/LSTM/GRU/FIR .snm files at 48 kHz are supported.");
                 });
         };
         libraryButton.setButtonText("LIBRARY");
