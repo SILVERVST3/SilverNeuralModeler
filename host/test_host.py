@@ -9,7 +9,7 @@ from host_capture import capture
 
 def main():
     exe,bundle,folder=map(Path,sys.argv[1:])
-    summary=capture(exe,bundle,folder,seconds=10,authorized=True)
+    summary=capture(exe,bundle,folder,seconds=10,authorized=True,analyze=True)
     for name in ('measurement','training'):
         dry,sr=sf.read(folder/(name+'.wav'),dtype='float32')
         wet,sr2=sf.read(folder/(name+'_wet.wav'),dtype='float32')
@@ -20,6 +20,9 @@ def main():
     assert len(report['rows'])==27
     assert max(abs(r['gain_db']) for r in report['rows'])<.001
     assert summary['declared_latency_samples']=={'measurement':0,'training':0}
+    assert summary['analyzer']['classification']=='linear_flat'
+    assert summary['analyzer']['metrics']['additivity_relative_rms']<1e-5
+    print('Auto Analyzer native unity test passed')
     print('Host integration smoke test passed: native VST3 unity, WAV capture, 27 measurements')
 
 if __name__=='__main__':main()
