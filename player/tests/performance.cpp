@@ -17,7 +17,7 @@ int main(int argc,char** argv) {
     std::array<float,block> signal{};
     for(auto& x:signal)x=dist(rng);
     std::cout<<"arch,backend,instances,channels,block_size,blocks,median_block_ms,max_block_ms,deadline_ms,overruns,checksum\n";
-    for(unsigned arch:{1u,2u}) {
+    for(unsigned arch:{1u,2u,3u,4u,5u}) {
         Model m;m.arch=arch;
         for(auto& w:m.weights)w=dist(rng);
         for(bool fast:{false,true}) {
@@ -42,7 +42,7 @@ int main(int argc,char** argv) {
                     times.push_back(ms);if(ms>deadline)++over;
                 }
                 std::sort(times.begin(),times.end());
-                std::cout<<(arch==1?"mlp":"tcn")<<","<<(fast?"avx2":"scalar")<<","<<instances<<",2,"
+                std::cout<<(arch==1?"mlp":arch==2?"tcn":arch==3?"drive_mlp":arch==4?"lstm8":"gru8")<<","<<(fast?"avx2":"scalar")<<","<<instances<<",2,"
                     <<block<<","<<blocks<<","<<std::setprecision(9)<<times[times.size()/2]<<","<<times.back()<<","
                     <<deadline<<","<<over<<","<<checksum<<"\n";
                 if(!std::isfinite(checksum))return 2;
