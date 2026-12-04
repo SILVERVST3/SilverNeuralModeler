@@ -120,6 +120,7 @@ def main():
     p.add_argument('--lr',type=float,default=.003);p.add_argument('--target-esr',type=float,default=.01)
     p.add_argument('--min-improvement',type=float,default=.02)
     p.add_argument('--alignment-confirmed',action='store_true')
+    p.add_argument('--prefer-fir',action='store_true')
     print(json.dumps(refine(**vars(p.parse_args())),indent=2,allow_nan=False),flush=True)
 
 if __name__=='__main__':main()
