@@ -72,3 +72,6 @@ Veja [ETAPA13.md](ETAPA13.md): MultiMLP de 2–4 controles, capturas nativas, tr
 
 ## Etapa 14A — Neural Dynamics Advanced (prévia offline)
 Veja [ETAPA14.md](ETAPA14.md): LSTM/GRU condicionadas, treinamento em sequências contínuas, saída por ganho, avaliação de envelope e teste independente. A etapa 14B acrescenta SILVERN2 (arquiteturas 7/8), inferência C++ com os quatro slots existentes e medições de dinâmica.
+
+## Etapa 15A — Silver Hybrid Engine (prévia offline)
+Veja [ETAPA15.md](ETAPA15.md): FIR calibrado + MLP residual, treino CPU, comparação DSP puro/híbrido e teste independente. Exportação e Player previstos na 15B.
