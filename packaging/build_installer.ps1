@@ -12,6 +12,12 @@ Check-Exit
 python -m PyInstaller --noconfirm --clean --onedir --console --name SilverNeuralModeler --add-data "player:player" --add-data "project_template:project_template" suite.py
 Check-Exit
 $exe = (Resolve-Path "dist/SilverNeuralModeler/SilverNeuralModeler.exe").Path
+$hostExe = Get-ChildItem build-player -Recurse -Filter SilverPluginHost.exe | Where-Object { $_.Directory.Name -eq 'Release' } | Select-Object -First 1
+if (-not $hostExe) { throw 'Native host EXE missing' }
+Copy-Item -LiteralPath $hostExe.FullName -Destination "dist/SilverNeuralModeler/SilverPluginHost.exe"
+$native = (Resolve-Path "dist/SilverNeuralModeler/SilverPluginHost.exe").Path
+& $native inspect (Resolve-Path -LiteralPath $bundle).Path "frozen-host-classes.json"
+Check-Exit
 $env:QT_QPA_PLATFORM = 'offscreen'
 & $exe --smoke-test
 Check-Exit
@@ -43,6 +49,7 @@ Check-Exit
 New-Item -ItemType Directory -Force release-stage/Docs,release-stage/VST3 | Out-Null
 Copy-Item -LiteralPath $bundle -Destination release-stage/VST3 -Recurse
 Copy-Item README.md,ETAPA*.md,packaging/DISTRIBUTION_NOTICE.txt -Destination release-stage/Docs
+Copy-Item host/README.md -Destination release-stage/Docs/HostLab.md
 python packaging/build_demo_models.py release-stage/Examples
 Check-Exit
 # Keep license notices present in the installed Python dependencies, without claiming
