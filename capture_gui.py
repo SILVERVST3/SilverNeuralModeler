@@ -1,5 +1,6 @@
 """Nonblocking capture tools dialog."""
 import json
+import math
 import sys
 from pathlib import Path
 from PySide6.QtCore import QProcess, QUrl, Qt, QRectF
@@ -176,8 +177,8 @@ class CaptureDialog(QDialog):
             obj=json.loads(Path(path).read_text(encoding='utf-8'))
             rows=obj['rows']
             if not isinstance(rows,list) or not rows or not all(isinstance(r,dict) and r.get('kind') in ('response','level')
-                    and isinstance(r.get('frequency_hz'),(int,float)) and r['frequency_hz']>0
-                    and isinstance(r.get('level_dbfs_peak'),(int,float)) for r in rows):
+                    and isinstance(r.get('frequency_hz'),(int,float)) and math.isfinite(r['frequency_hz']) and r['frequency_hz']>0
+                    and isinstance(r.get('level_dbfs_peak'),(int,float)) and math.isfinite(r['level_dbfs_peak']) for r in rows):
                 raise ValueError('Relatório incompatível.')
             self.plot.rows=rows;self.plot.update()
             self.log.appendPlainText(json.dumps(obj,ensure_ascii=False,indent=2))
