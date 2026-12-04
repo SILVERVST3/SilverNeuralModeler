@@ -33,3 +33,15 @@ def test_export_worker_end_to_end(tmp_path, monkeypatch):
     assert worker('export_model',[str(checkpoint),str(target)])==0
     assert target.read_bytes()[:8]==b'SILVERN1'
     assert target.stat().st_size==1432
+
+def test_match_worker_end_to_end(tmp_path, monkeypatch):
+    import numpy as np
+    import soundfile as sf
+    a,b,c=[tmp_path/name for name in ('a.wav','b.wav','c.wav')]
+    x=np.linspace(-.25,.25,1000,dtype=np.float32)
+    sf.write(a,x,48000,subtype='FLOAT')
+    sf.write(b,x*.5,48000,subtype='FLOAT')
+    monkeypatch.setattr(sys,'argv',['suite.py'])
+    assert worker('match_audio',[str(a),str(b),str(c)])==0
+    y,_=sf.read(c,dtype='float32')
+    assert np.allclose(x,y,atol=1e-7)
