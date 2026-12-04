@@ -15,9 +15,10 @@ FIELDS={
                ('manifest','Manifesto da captura','json'),('output','Salvar relatório','savejson')],
     'render':[('model','Modelo best.pt','pt'),('dry','WAV de entrada','wav'),('output','Salvar WAV neural','savewav')],
     'compare':[('reference','Relatório do equipamento','json'),('model','Relatório neural','json'),
-               ('output','Salvar comparação','savejson')]
+               ('output','Salvar comparação','savejson')],
+    'export':[('model','Modelo best.pt','pt'),('output','Salvar modelo Silver','savesnm')]
 }
-LABELS=['Gerar sinais','Medir equipamento / modelo','Processar WAV com modelo','Comparar relatórios']
+LABELS=['Gerar sinais','Medir equipamento / modelo','Processar WAV com modelo','Comparar relatórios','Exportar modelo VST3']
 
 
 class CapturePlot(QWidget):
@@ -144,7 +145,8 @@ class CaptureDialog(QDialog):
                 args += [paths['dry'],paths['wet'],paths['manifest'],'--output',paths['output']]
                 if self.delay.text().strip():args+=['--delay',str(int(self.delay.text()))]
             elif mode=='render':args += [paths['model'],paths['dry'],paths['output']]
-            else:args += [paths['reference'],paths['model'],'--output',paths['output']]
+            elif mode=='compare':args += [paths['reference'],paths['model'],'--output',paths['output']]
+            else:args=[str(ROOT/'export_model.py'),paths['model'],paths['output']]
         except (ValueError,OSError) as exc:
             QMessageBox.warning(self,'Captura',str(exc));return
         self.report_path=paths.get('output') if mode in ('measure','compare') else None
