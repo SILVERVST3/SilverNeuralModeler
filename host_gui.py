@@ -14,7 +14,7 @@ from capture_gui import CapturePlot
 class HostDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.2')
+        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.3')
         self.resize(950,720)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -44,6 +44,8 @@ class HostDialog(QDialog):
         self.read_params=QPushButton('Ler parâmetros');form.addRow(self.read_params)
         self.seconds=QSpinBox();self.seconds.setRange(10,177);self.seconds.setValue(60)
         form.addRow('Duração do treino (s)',self.seconds)
+        self.analyze=QCheckBox('Auto Analyzer — linearidade, repetibilidade e memória')
+        self.analyze.setChecked(True);form.addRow(self.analyze)
         self.inspect.clicked.connect(self.inspect_plugin)
         self.read_params.clicked.connect(self.inspect_parameters)
         self.bundle.textChanged.connect(self.invalidate)
@@ -63,7 +65,7 @@ class HostDialog(QDialog):
         layout.addWidget(self.curve);self.plot=CapturePlot();layout.addWidget(self.plot,1)
         self.curve.currentIndexChanged.connect(self.change_plot)
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(1000);layout.addWidget(self.log,1)
-        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.table,self.start]
+        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.table,self.start]
         self.buttons=[]
 
     def add_path(self,form,label,edit,kind):
@@ -162,6 +164,7 @@ class HostDialog(QDialog):
             if folder.exists():raise ValueError('Escolha uma pasta nova para não sobrescrever dados.')
             args=[str(ROOT/'host_capture.py'),'capture',str(host),str(bundle),str(folder),
                   '--class-index',str(idx),'--seconds',str(self.seconds.value()),'--authorized']
+            if self.analyze.isChecked():args.append('--analyze')
             for k,v in self.selected_settings():args+=['--param',f'{k}={v:.8g}']
             self.last_folder=folder;self.open.setEnabled(False)
             self.plot.rows=[];self.plot.update()
@@ -211,6 +214,10 @@ class HostDialog(QDialog):
                 report=json.loads((self.last_folder/'measurement_report.json').read_text(encoding='utf-8'))
                 self.plot.rows=report['rows'];self.plot.update()
                 message=f"Captura concluída: {len(report['rows'])} medições. Latência declarada: {report['delay_samples']} amostras. Verifique o alinhamento antes de treinar."
+                analysis=self.last_folder/'analysis'/'analyzer_report.json'
+                if analysis.is_file():
+                    a=json.loads(analysis.read_text(encoding='utf-8'))
+                    message+=' | Auto Analyzer: '+a['classification']+' | Candidatos: '+', '.join(a['recommended_candidates'])
         except (OSError,ValueError,KeyError,TypeError) as e:message='Relatório inválido: '+str(e)
         self.finish_ui(message)
 
