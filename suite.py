@@ -10,6 +10,8 @@ def worker(name,argv):
         from capture_audio import main
     elif name=='export_model':
         from export_model import main
+    elif name=='host_capture':
+        from host_capture import main
     elif name=='match_audio':
         from match_audio import main
     elif name=='train_parametric':
@@ -45,9 +47,11 @@ def main():
         from PySide6.QtWidgets import QApplication
         from silver_gui import Window
         from capture_gui import CaptureDialog
+        from host_gui import HostDialog
         app=QApplication([])
         w=Window();c=CaptureDialog(w)
         for i in range(c.mode.count()):c.mode.setCurrentIndex(i)
+        h=HostDialog(w);h.show();app.processEvents();h.close()
         w.show();app.processEvents();w.close()
         print('Silver GUI and dependency smoke test OK',flush=True)
         return 0
