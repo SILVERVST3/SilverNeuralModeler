@@ -10,6 +10,8 @@ def worker(name,argv):
         from capture_audio import main
     elif name=='export_model':
         from export_model import main
+    elif name=='auto_train':
+        from auto_train import main
     elif name=='host_capture':
         from host_capture import main
     elif name=='match_audio':
