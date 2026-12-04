@@ -18,7 +18,7 @@ bool avx2Available() noexcept {
     __cpuid(r,0);
     if(r[0]<7)return false;
     __cpuidex(r,1,0);
-    if((r[2]&((1<<27)|(1<<28)))!=((1<<27)|(1<<28)))return false;
+    if((r[2]&((1<<12)|(1<<27)|(1<<28)))!=((1<<12)|(1<<27)|(1<<28)))return false;
     if((_xgetbv(0)&6)!=6)return false;
     __cpuidex(r,7,0);
     return (r[1]&(1<<5))!=0;
