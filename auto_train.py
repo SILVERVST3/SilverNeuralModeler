@@ -87,6 +87,8 @@ def run(capture,output,epochs=20,steps=32,batch=8,length=1024,threads=6,
     if param:
         manifest=root/'captures.json'
         rows=train_parametric.read_manifest(manifest)
+        if any(type(r['delay']) is not int or not 0<=r['delay']<=48000 for r in rows):
+            raise ValueError('Auto Trainer requires explicitly verified nonnegative capture delays.')
         # The existing Drive trainer checks disjoint validation hashes and positions.
         candidates=('drive_mlp',);classification='single_control'
     else:
@@ -134,9 +136,9 @@ def run(capture,output,epochs=20,steps=32,batch=8,length=1024,threads=6,
             dest=out/f'validation_{i}'
             dest.mkdir()
             render_model(ck,row['dry'],dest/'model.wav',threads=threads,drive=row['drive'])
-            aligned_target(row['dry'],row['wet'],row['delay'] if row['delay'] is not None else PairDelay(row),dest/'reference.wav')
+            aligned_target(row['dry'],row['wet'],row['delay'],dest/'reference.wav')
             write_report(dest/'comparison.json',score(row['dry'],row['wet'],dest/'model.wav',
-                         row['delay'] if row['delay'] is not None else PairDelay(row)))
+                         row['delay']))
     else:
         worst=chosen['validation']['esr']
         aligned_target(vd,vw,val_delay,out/'reference.wav')
@@ -154,9 +156,6 @@ def run(capture,output,epochs=20,steps=32,batch=8,length=1024,threads=6,
                              '48 kHz mono model; linked stereo and fast control automation not validated.'])
     write_report(out/'auto_train_report.json',report)
     return report
-
-def PairDelay(row):
-    with Pair(row['dry'],row['wet']) as p:return p.delay
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
