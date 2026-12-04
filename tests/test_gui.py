@@ -67,6 +67,7 @@ def test_host_dialog_parameter_selection():
         {'index':7,'name':'Read-only','normalized':.2,'text':'20%','automatable':False}
     ])
     assert w.selected_settings()==[]
+    assert w.sweep_control.count()==1 and w.sweep_control.currentData()==2
     w.widgets[0][0].setChecked(True);w.widgets[0][1].setValue(.75)
     w.widgets[1][0].setChecked(True)
     assert w.selected_settings()==[(2,.75)]
