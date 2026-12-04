@@ -41,3 +41,12 @@ for name in ('lstm8','gru8'):
     with torch.no_grad():
         y,_=m(x[None])
     np.savetxt(out/(name+'.txt'),torch.stack((x,y[0]),1).numpy(),fmt='%.9g')
+
+# Independent convolution reference, including ring wrap at 1024 samples.
+import struct
+from scipy.signal import lfilter
+h=(np.random.default_rng(123).normal(0,.005,1024)).astype('<f4')
+h[0]=.75
+(out/'fir1024.snm').write_bytes(struct.pack('<8sIII',b'SILVERN1',6,48000,1024)+h.tobytes())
+y=lfilter(h.astype('float64'),[1.],x.numpy().astype('float64'))
+np.savetxt(out/'fir1024.txt',np.column_stack((x.numpy(),y)),fmt='%.9g')
