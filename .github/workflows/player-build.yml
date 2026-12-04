@@ -23,7 +23,7 @@ jobs:
           cmake -S player -B build-test -A x64 -DSILVER_BUILD_PLUGIN=OFF
           cmake --build build-test --config Release
           ctest --test-dir build-test -C Release --output-on-failure
-      - name: Verify all five architectures against PyTorch
+      - name: Verify neural architectures and FIR against independent Python references
         shell: pwsh
         run: |
           & build-test/Release/neural_parity.exe fixtures/mlp.snm fixtures/mlp.txt
@@ -35,6 +35,8 @@ jobs:
           & build-test/Release/neural_parity.exe fixtures/lstm8.snm fixtures/lstm8.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & build-test/Release/neural_parity.exe fixtures/gru8.snm fixtures/gru8.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build-test/Release/neural_parity.exe fixtures/fir1024.snm fixtures/fir1024.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Benchmark stereo engine instances
         shell: pwsh
