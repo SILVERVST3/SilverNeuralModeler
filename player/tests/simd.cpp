@@ -5,7 +5,7 @@ int main() {
     std::mt19937 rng(2026);
     std::uniform_real_distribution<float> dist(-.3f,.3f);
     std::cout<<"AVX2 available: "<<silver::avx2Available()<<"\n";
-    for(unsigned arch:{1u,2u}) {
+    for(unsigned arch:{1u,2u,3u,4u,5u}) {
         silver::Model m;m.arch=arch;
         for(auto& w:m.weights)w=dist(rng);
         silver::Channel a,b;
