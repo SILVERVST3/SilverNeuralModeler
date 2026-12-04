@@ -3,6 +3,8 @@
 #include <stdexcept>
 #include <cmath>
 #include <cstdlib>
+#include <vector>
+#include <string>
 
 using namespace juce;
 namespace {
@@ -102,7 +104,7 @@ void render(AudioPluginInstance& p,const File& input,const File& output,DynamicO
     report.setProperty("peak",peak);report.setProperty("tail_frames",tail);
 }
 }
-int main(int argc,char** argv) {
+int runHost(int argc,char** argv) {
     try {
         ScopedJuceInitialiser_GUI init;
         require(argc>=4,"Usage: inspect BUNDLE REPORT | parameters BUNDLE REPORT INDEX | render BUNDLE REPORT INDEX INPUT OUTPUT [PARAM VALUE ...]");
@@ -144,3 +146,16 @@ int main(int argc,char** argv) {
         jsonFile(reportPath,var(report.get()));return 0;
     } catch(const std::exception& e) {std::cerr<<e.what()<<std::endl;return 1;}
 }
+
+#if JUCE_WINDOWS
+int wmain(int argc,wchar_t** argv) {
+    std::vector<std::string> storage;
+    storage.reserve(std::size_t(argc));
+    for(int i=0;i<argc;++i)storage.push_back(juce::String(argv[i]).toStdString());
+    std::vector<char*> args;
+    for(auto& a:storage)args.push_back(a.data());
+    return runHost(argc,args.data());
+}
+#else
+int main(int argc,char** argv) {return runHost(argc,argv);}
+#endif
