@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: "3.10"
       - run: python -m pip install -r requirements-audio.txt pytest
-      - run: python -m pytest tests/test_host_capture.py -q
+      - run: python -m pytest tests/test_host_capture.py tests/test_auto_analyzer.py tests/test_adaptive_capture.py -q
       - name: Configure own VST3 and capture host
         run: cmake -S player -B build-host -A x64 -DSILVER_BUILD_CAPTURE_HOST=ON
       - name: Build host and test VST3
@@ -44,4 +44,6 @@ jobs:
             host-smoke/*.log
             host-smoke/analysis/*.json
             host-smoke/analysis/*.log
+            host-smoke/sweep/*.json
+            host-smoke/sweep/*.log
           if-no-files-found: error
