@@ -1,0 +1,81 @@
+#pragma once
+#include <array>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <cstddef>
+#include <limits>
+
+namespace silver {
+constexpr std::size_t maxWeights=1409, maxBytes=20+4*maxWeights;
+static_assert(sizeof(float)==4 && std::numeric_limits<float>::is_iec559,"IEEE float32 required");
+struct Model {
+    uint32_t arch=0;
+    std::array<float,maxWeights> weights{};
+};
+inline uint32_t u32(const uint8_t* p) noexcept {
+    return uint32_t(p[0]) | uint32_t(p[1])<<8 | uint32_t(p[2])<<16 | uint32_t(p[3])<<24;
+}
+inline bool decode(const void* bytes,std::size_t size,Model& out) noexcept {
+    if (!bytes || size<20 || size>maxBytes) return false;
+    const auto* p=static_cast<const uint8_t*>(bytes);
+    if (std::memcmp(p,"SILVERN1",8)!=0 || u32(p+12)!=48000) return false;
+    const auto arch=u32(p+8), count=u32(p+16);
+    if (!((arch==1 && count==353)||(arch==2 && count==1409)) || size!=20+4*count) return false;
+    Model candidate; candidate.arch=arch;
+    for (uint32_t i=0;i<count;++i) {
+        auto bits=u32(p+20+4*i);
+        float v; std::memcpy(&v,&bits,4);
+        if (!std::isfinite(v)||std::abs(v)>1000.f) return false;
+        candidate.weights[i]=v;
+    }
+    out=candidate; return true;
+}
+
+// No heap allocation, locks or file access in sample processing.
+// TCN caches first convolution outputs; initialize negative-time features
+// with tanh(bias) to match PyTorch's zero-padded raw input.
+struct Channel {
+    std::array<float,9> input{};
+    std::array<std::array<float,16>,5> first{};
+    void reset(const Model& m) noexcept {
+        input.fill(0.f);
+        for(auto& frame:first) {
+            frame.fill(0.f);
+            if(m.arch==2)
+                for(int j=0;j<16;++j) frame[j]=std::tanh(m.weights[80+j]);
+        }
+    }
+    float process(float x,const Model& m) noexcept {
+        if(!std::isfinite(x)) x=0.f;
+        if(m.arch==0) return x;
+        for(int i=0;i<8;++i) input[i]=input[i+1];
+        input[8]=x;
+        const auto* w=m.weights.data();
+        if(m.arch==1) {
+            float out=w[352];
+            for(int j=0;j<32;++j) {
+                float v=w[288+j];
+                for(int k=0;k<9;++k) v+=w[j*9+k]*input[k];
+                out+=w[320+j]*std::tanh(v);
+            }
+            return out;
+        }
+        for(int k=0;k<4;++k) first[k]=first[k+1];
+        for(int j=0;j<16;++j) {
+            float v=w[80+j];
+            for(int k=0;k<5;++k) v+=w[j*5+k]*input[4+k];
+            first[4][j]=std::tanh(v);
+        }
+        float out=w[1408];
+        for(int j=0;j<16;++j) {
+            float v=w[1376+j];
+            for(int c=0;c<16;++c)
+                for(int k=0;k<5;++k) v+=w[96+(j*16+c)*5+k]*first[k][c];
+            out+=w[1392+j]*std::tanh(v);
+        }
+        return out;
+    }
+};
+}
