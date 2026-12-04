@@ -59,6 +59,7 @@ def sweep(exe,bundle,folder,index,control,params=(),seconds=30,timeout=300,
     fixed=dict((k,float(p['normalized'])) for k,p in available.items()
                if k!=control and p['automatable'] and not p['discrete'])
     fixed.update(params)
+    if len(fixed)>256:raise ValueError('Too many fixed controls for this preview; use a simpler effect.')
     if any(not math.isfinite(v) or not 0<=v<=1 for v in fixed.values()):
         raise ValueError('Invalid initial control value.')
     generate(folder/'train_source',seed=2026,training_seconds=seconds)
@@ -80,6 +81,8 @@ def sweep(exe,bundle,folder,index,control,params=(),seconds=30,timeout=300,
         print('Capture '+tag,flush=True)
         r=call(exe,['render',bundle,report,index,source,wet,*pairs],report,folder/(tag+'.log'),timeout)
         actual=verify_settings(r,identifier,requested)
+        if control not in actual or actual[control]['discrete'] or not actual[control]['automatable']:
+            raise RuntimeError('Sweep control capabilities changed.')
         # Detect changed automatable settings, including discrete modes not explicitly fixed.
         state={k:float(p['normalized']) for k,p in actual.items() if k!=control and p['automatable']}
         if any(not math.isfinite(v) or not 0<=v<=1 for v in state.values()):
