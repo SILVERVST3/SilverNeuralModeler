@@ -44,6 +44,7 @@ def capture(exe,bundle,folder,index=0,params=(),seconds=60,timeout=300,authorize
     if not exe.is_file() or not bundle.exists() or bundle.suffix.lower()!='.vst3':
         raise ValueError('Select existing host EXE and VST3 bundle.')
     if not 0<=index<=1024 or not 5<=timeout<=3600:raise ValueError('Invalid class/timeout.')
+    if not 10<=seconds<=177:raise ValueError('Capture training duration must be 10–177 seconds.')
     pairs=[];used=set()
     for k,v in params:
         if k<0 or k in used or not math.isfinite(v) or not 0<=v<=1:raise ValueError('Invalid parameter.')
