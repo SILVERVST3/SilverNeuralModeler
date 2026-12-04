@@ -14,7 +14,7 @@ from capture_gui import CapturePlot
 class HostDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.3')
+        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.4')
         self.resize(950,720)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -46,6 +46,7 @@ class HostDialog(QDialog):
         form.addRow('Duração do treino (s)',self.seconds)
         self.analyze=QCheckBox('Auto Analyzer — linearidade, repetibilidade e memória')
         self.analyze.setChecked(True);form.addRow(self.analyze)
+        self.sweep_control=QComboBox();form.addRow('Controle contínuo para captura paramétrica',self.sweep_control)
         self.inspect.clicked.connect(self.inspect_plugin)
         self.read_params.clicked.connect(self.inspect_parameters)
         self.bundle.textChanged.connect(self.invalidate)
@@ -59,13 +60,14 @@ class HostDialog(QDialog):
         layout.addWidget(self.status)
         row=QHBoxLayout();layout.addLayout(row)
         self.start=QPushButton('CAPTURAR E MEDIR');self.start.clicked.connect(self.start_capture);row.addWidget(self.start)
+        self.sweep_button=QPushButton('CAPTURA PARAMÉTRICA');self.sweep_button.clicked.connect(self.start_sweep);row.addWidget(self.sweep_button)
         self.open=QPushButton('Abrir pasta da captura');self.open.setEnabled(False);row.addWidget(self.open)
         self.open.clicked.connect(lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.last_folder))) if self.last_folder else None)
         self.curve=QComboBox();self.curve.addItems(['Resposta em frequência','Curva de ganho / nível'])
         layout.addWidget(self.curve);self.plot=CapturePlot();layout.addWidget(self.plot,1)
         self.curve.currentIndexChanged.connect(self.change_plot)
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(1000);layout.addWidget(self.log,1)
-        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.table,self.start]
+        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button]
         self.buttons=[]
 
     def add_path(self,form,label,edit,kind):
@@ -95,7 +97,7 @@ class HostDialog(QDialog):
 
     def clear_parameters(self):
         self.inspected_class=None;self.parameters=[];self.widgets=[]
-        self.table.setRowCount(0)
+        self.table.setRowCount(0);self.sweep_control.clear()
 
     def paths(self):
         host=Path(self.host.text()).expanduser().resolve()
@@ -139,7 +141,7 @@ class HostDialog(QDialog):
         except (OSError,ValueError) as e:self.status.setText(str(e))
 
     def load_parameters(self,rows):
-        self.table.setRowCount(len(rows));self.parameters=[];self.widgets=[]
+        self.table.setRowCount(len(rows));self.parameters=[];self.widgets=[];self.sweep_control.clear()
         for i,p in enumerate(rows):
             idx=int(p['index']);value=float(p['normalized'])
             if not math.isfinite(value) or not 0<=value<=1:raise ValueError('Valor de parâmetro inválido.')
@@ -151,6 +153,7 @@ class HostDialog(QDialog):
                 self.table.setItem(i,col,item)
             self.table.setCellWidget(i,3,spin)
             self.parameters.append(idx);self.widgets.append((check,spin))
+            if enabled and not p.get('discrete',False):self.sweep_control.addItem(str(p['name']),idx)
 
     def selected_settings(self):
         return [(idx,spin.value()) for idx,(check,spin) in zip(self.parameters,self.widgets) if check.isChecked() and check.isEnabled()]
@@ -171,6 +174,24 @@ class HostDialog(QDialog):
             program,args=worker_command(args)
             # Python supervisor owns its child timeouts; do not kill it mid-capture.
             self.launch('capture',program,args)
+        except (OSError,ValueError) as e:self.status.setText(str(e))
+
+    def start_sweep(self):
+        try:
+            host,bundle=self.paths();idx=self.classes.currentData();control=self.sweep_control.currentData()
+            if self.selected_bundle!=str(bundle) or idx is None or self.inspected_class!=idx or control is None:
+                raise ValueError('Leia os parâmetros e selecione um controle contínuo.')
+            folder=Path(self.folder.text()).expanduser().resolve()
+            if folder.exists():raise ValueError('Escolha uma pasta nova para não sobrescrever dados.')
+            args=[str(ROOT/'host_capture.py'),'sweep',str(host),str(bundle),str(folder),
+                  '--class-index',str(idx),'--control',str(control),'--seconds',str(self.seconds.value()),'--authorized']
+            for k,v in self.selected_settings():
+                if k==control:raise ValueError('Desmarque a alteração fixa do controle escolhido para a varredura.')
+                args+=['--param',f'{k}={v:.8g}']
+            self.last_folder=folder;self.open.setEnabled(False)
+            self.plot.rows=[];self.plot.update()
+            program,args=worker_command(args)
+            self.launch('sweep',program,args)
         except (OSError,ValueError) as e:self.status.setText(str(e))
 
     def change_plot(self,index):
@@ -210,6 +231,9 @@ class HostDialog(QDialog):
                 report=json.loads(self.result_path.read_text(encoding='utf-8-sig'))
                 self.load_parameters(report['parameters']);self.inspected_class=self.classes.currentData()
                 message=f'{len(self.parameters)} parâmetros. Marque somente os que deseja alterar.'
+            elif op=='sweep':
+                report=json.loads((self.last_folder/'sweep_report.json').read_text(encoding='utf-8'))
+                message=f"Captura paramétrica: {report['training_count']} posições de treino, {report['validation_count']} de validação. Manifesto captures.json. Alertas de alinhamento: {report['alignment_warnings']}. Verifique antes de treinar no Capture Lab."
             else:
                 report=json.loads((self.last_folder/'measurement_report.json').read_text(encoding='utf-8'))
                 self.plot.rows=report['rows'];self.plot.update()
