@@ -205,7 +205,8 @@ def render_model(model_path, dry, output, threads=6, block=4096, drive=.5):
     checkpoint=load_checkpoint(model_path)
     config=checkpoint['config']
     recurrent=config['model'] in ('lstm8','gru8')
-    if config['sample_rate']!=RATE or config['context']!=(0 if recurrent else 8) or (recurrent and config.get('hidden')!=8):
+    rate=config['sample_rate']
+    if rate not in (48000,96000,192000) or (rate!=RATE and config['model'] not in MODELS) or config['context']!=(0 if recurrent else 8) or (recurrent and config.get('hidden')!=8):
         raise ValueError('Unsupported model configuration.')
     if not math.isfinite(drive) or not 0<=drive<=1:
         raise ValueError('Drive must be between 0 and 1.')
@@ -222,12 +223,12 @@ def render_model(model_path, dry, output, threads=6, block=4096, drive=.5):
     model.load_state_dict(checkpoint['weights'])
     model.eval()
     with sf.SoundFile(str(dry)) as src:
-        if src.format not in ('WAV','WAVEX','RF64') or src.channels!=1 or src.samplerate!=RATE:
-            raise ValueError('Expected mono WAV 48 kHz.')
+        if src.format not in ('WAV','WAVEX','RF64') or src.channels!=1 or src.samplerate!=rate:
+            raise ValueError(f'Expected mono WAV at {rate} Hz.')
         out=Path(output)
         temp=out.with_name(out.name+'.tmp')
         try:
-            with sf.SoundFile(str(temp),mode='w',samplerate=RATE,channels=1,format='WAV',subtype='FLOAT') as dst, torch.no_grad():
+            with sf.SoundFile(str(temp),mode='w',samplerate=rate,channels=1,format='WAV',subtype='FLOAT') as dst, torch.no_grad():
                 history=np.zeros(8,dtype='float32')
                 state=None
                 while True:
