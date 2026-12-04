@@ -43,8 +43,19 @@ def test_native_rate_train_and_render(tmp_path,rate,architecture):
     assert sf.info(rendered).samplerate==rate
     assert sf.info(rendered).frames==len(x)
     assert np.isfinite(sf.read(rendered)[0]).all()
-    with pytest.raises(ValueError):
-        export_model(out/'best.pt',tmp_path/'unsupported.snm')
-    assert not (tmp_path/'unsupported.snm').exists()
+    import struct
+    snm=tmp_path/'model.snm'
+    count=export_model(out/'best.pt',snm)
+    assert struct.unpack('<8sIII',snm.read_bytes()[:20])==(b'SILVERN1',1 if architecture=='mlp' else 2,rate,count)
     args.resume=True;args.epochs=3
     assert train(args)['config']['sample_rate']==rate
+
+
+def test_high_rate_recurrent_export_rejected(tmp_path):
+    import torch
+    from dynamic_model import Dynamics
+    ck=tmp_path/'recurrent.pt'
+    torch.save(dict(config=dict(model='lstm8',sample_rate=96000,context=0,hidden=8),
+                    weights=Dynamics('lstm8').state_dict()),ck)
+    with pytest.raises(ValueError):
+        export_model(ck,tmp_path/'bad.snm')

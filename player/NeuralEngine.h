@@ -12,7 +12,7 @@ namespace silver {
 constexpr std::size_t maxWeights=1409, maxBytes=20+4*maxWeights;
 static_assert(sizeof(float)==4 && std::numeric_limits<float>::is_iec559,"IEEE float32 required");
 struct Model {
-    uint32_t arch=0;
+    uint32_t arch=0, sampleRate=48000;
     std::array<float,maxWeights> weights{};
 };
 inline uint32_t u32(const uint8_t* p) noexcept {
@@ -21,10 +21,13 @@ inline uint32_t u32(const uint8_t* p) noexcept {
 inline bool decode(const void* bytes,std::size_t size,Model& out) noexcept {
     if (!bytes || size<20 || size>maxBytes) return false;
     const auto* p=static_cast<const uint8_t*>(bytes);
-    if (std::memcmp(p,"SILVERN1",8)!=0 || u32(p+12)!=48000) return false;
+    if (std::memcmp(p,"SILVERN1",8)!=0) return false;
+    const auto rate=u32(p+12);
+    if (rate!=48000 && rate!=96000 && rate!=192000) return false;
     const auto arch=u32(p+8), count=u32(p+16);
     if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)||(arch==4 && count==361)||(arch==5 && count==273)) || size!=20+4*count) return false;
-    Model candidate; candidate.arch=arch;
+    if (rate!=48000 && arch!=1 && arch!=2) return false;
+    Model candidate; candidate.arch=arch; candidate.sampleRate=rate;
     for (uint32_t i=0;i<count;++i) {
         auto bits=u32(p+20+4*i);
         float v; std::memcpy(&v,&bits,4);

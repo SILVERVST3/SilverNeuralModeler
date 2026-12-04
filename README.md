@@ -65,4 +65,4 @@ Veja [ETAPA10.md](ETAPA10.md) para pacote experimental CPU-only, VST3 opcional, 
 Veja [ETAPA11.md](ETAPA11.md): Auto Level RMS vinculado, comparação A/B com cópia de ganho equivalente e correção do exportador empacotado. Oversampling neural permanece pendente.
 
 ## Etapa 12A — oversampling neural (experimental offline)
-Veja [ETAPA12.md](ETAPA12.md): treino MLP/TCN com capturas nativas a 96/192 kHz, renderização offline e benchmark de aliasing. Exportação SNM e Player continuam restritos a 48 kHz até a etapa 12B.
+Veja [ETAPA12.md](ETAPA12.md): treino MLP/TCN com capturas nativas a 96/192 kHz, renderização offline e benchmark de aliasing. A etapa 12B habilita exportação SNM e reprodução na taxa nativa 48/96/192 kHz para MLP/TCN, com atraso comum compensado e testes de aliasing em C++. Demais arquiteturas permanecem a 48 kHz.

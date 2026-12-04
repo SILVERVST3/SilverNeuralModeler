@@ -23,8 +23,9 @@ def export_model(checkpoint, output):
     state=load_checkpoint(checkpoint)
     c=state['config']
     recurrent=c['model'] in ('lstm8','gru8')
-    if c['sample_rate']!=48000 or c['context']!=(0 if recurrent else 8) or c['model'] not in SPECS or (recurrent and c.get('hidden')!=8):
-        raise ValueError('Unsupported Silver model configuration; expected mono 48 kHz.')
+    rate=c['sample_rate']
+    if rate not in (48000,96000,192000) or (rate!=48000 and c['model'] not in ('mlp','tcn')) or c['context']!=(0 if recurrent else 8) or c['model'] not in SPECS or (recurrent and c.get('hidden')!=8):
+        raise ValueError('Unsupported Silver model configuration; expected mono 48 kHz or MLP/TCN at 96/192 kHz.')
     if c['model']=='drive_mlp' and c.get('control')!='drive':
         raise ValueError('Invalid parametric control metadata.')
     arch,spec=SPECS[c['model']]
@@ -38,7 +39,7 @@ def export_model(checkpoint, output):
             raise ValueError('Invalid weights: '+key)
         arrays.append(v.astype('<f4').ravel())
     flat=np.concatenate(arrays).astype('<f4')
-    payload=struct.pack('<8sIII',b'SILVERN1',arch,48000,len(flat))+flat.tobytes()
+    payload=struct.pack('<8sIII',b'SILVERN1',arch,rate,len(flat))+flat.tobytes()
     out=Path(output)
     if out.resolve()==Path(checkpoint).resolve():
         raise ValueError('Output must not overwrite checkpoint.')

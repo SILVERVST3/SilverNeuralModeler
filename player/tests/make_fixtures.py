@@ -41,3 +41,14 @@ for name in ('lstm8','gru8'):
     with torch.no_grad():
         y,_=m(x[None])
     np.savetxt(out/(name+'.txt'),torch.stack((x,y[0]),1).numpy(),fmt='%.9g')
+
+# Native-rate metadata parity: architecture math stays identical per sample.
+for name,rate in [('mlp',96000),('tcn',192000)]:
+    m=MODELS[name]().eval()
+    stem=f'{name}_{rate}'
+    checkpoint=out/(stem+'.pt')
+    torch.save(dict(config=dict(model=name,sample_rate=rate,context=8),weights=m.state_dict()),checkpoint)
+    export_model(checkpoint,out/(stem+'.snm'))
+    with torch.no_grad():
+        y=m(torch.nn.functional.pad(x,(8,0))[None])[0]
+    np.savetxt(out/(stem+'.txt'),torch.stack((x,y),1).numpy(),fmt='%.9g')

@@ -21,3 +21,10 @@ O atraso 0 é apenas exemplo: use o valor real; a janela de busca --max-delay ta
 - Medir CPU, latência, paridade Python/C++, resposta em frequência, transientes e pluginval antes de publicar.
 
 Ainda não há oversampling em tempo real no Player, suporte de taxa elevada na GUI, exportação SNM em 96/192 kHz, treino recorrente em alta taxa ou integração com o Analyzer. Não alterar o Player na etapa 12A. O modo offline usa Python/CPU como referência; nenhum novo requisito de GPU.
+
+## Etapa 12B — Player em taxa nativa (prévia)
+O campo de taxa já existente no cabeçalho SILVERN1 agora aceita 96/192 kHz exclusivamente para MLP/TCN. Os pesos, códigos de arquitetura e cabeçalhos de 48 kHz permanecem idênticos. Players antigos recusam modelos de taxa elevada. A exportação normal por export_model.py aceita checkpoints nativos; não converta pesos 48 kHz mudando o cabeçalho.
+
+O Player prepara três configurações de FIR fora do callback, seleciona a taxa pelo modelo e usa o mesmo atraso para todos os modelos na mesma sessão, inclusive dry/bypass, para permitir troca de taxa sem renegociar latência. Isso adiciona latência também aos modelos antigos em sessão de 48 kHz; não é uma atualização de latência zero. Kernels Blackman de raio 128 nas taxas elevadas; o caminho 48 kHz conserva os filtros existentes. A troca de modelo reinicia o estado wet (pode causar transiente); não troque durante reprodução crítica. Não há alocações de filtros no callback. O caminho de taxa igual evita FIR, mas conserva o atraso comum.
+
+Testes: pares host/modelo em cinco taxas de host, identidade e alinhamento, troca de taxa, aliasing com tanh analítico implementado como MLP exata, paridade PyTorch/C++ e benchmark estéreo por bloco 128. O benchmark registra overruns sem prometer desempenho em hardware alvo. A GUI do Player mostra a taxa do modelo; a GUI de treino em alta taxa, captura real, qualidade de modelos treinados e testes DAW continuam pendentes. Não houve integração com Analyzer.

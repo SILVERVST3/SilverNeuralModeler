@@ -1,0 +1,103 @@
+#include "RateAdapter.h"
+#include <chrono>
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace silver;
+constexpr double pi=3.14159265358979323846;
+constexpr int host=48000;
+
+Model saturation(int rate) {
+    Model m;m.arch=1;m.sampleRate=rate;
+    m.weights[8]=3.f;m.weights[320]=1.f; // exact tanh(3*x)
+    return m;
+}
+double spur(const RateConfig& cfg,const Model& m) {
+    RateChannel c;c.reset(m);
+    double energy=0,s1=0,c1=0,s3=0,c3=0,dc=0;
+    constexpr int N=48000;
+    for(int i=0;i<2*N;++i) {
+        const float x=float(std::sin(2*pi*7000*i/host));
+        const float y=c.process(x,1,.5,m,cfg).wet;
+        if(i<N)continue;
+        const double t=2*pi*7000*(i-cfg.latency)/host;
+        energy+=double(y)*y;dc+=y;
+        s1+=y*std::sin(t);c1+=y*std::cos(t);
+        s3+=y*std::sin(3*t);c3+=y*std::cos(3*t);
+    }
+    const double fundamental=2*(s1*s1+c1*c1)/(N*N);
+    const double harmonic=2*(s3*s3+c3*c3)/(N*N);
+    const double residual=std::max(1e-15,energy/N-fundamental-harmonic-dc*dc/(N*N));
+    return 10*std::log10(residual/fundamental);
+}
+int benchmark() {
+    RateBank bank;if(!bank.prepare(host))return 1;
+    std::cout<<"model_rate,arch,channels,block,mean_ms,max_ms,deadline_ms,overruns,checksum\n";
+    for(int rate:{48000,96000,192000})for(unsigned arch:{1u,2u}) {
+        Model m;m.arch=arch;m.sampleRate=rate;
+        for(size_t i=0;i<m.weights.size();++i)m.weights[i]=float(.04*std::sin(double(i)));
+        RateChannel left,right;left.reset(m);right.reset(m);
+        const auto& cfg=bank.get(m);
+        constexpr int block=128,blocks=128;
+        double total=0,peak=0,checksum=0;
+        int over=0;
+        for(int b=-4;b<blocks;++b) {
+            const auto start=std::chrono::steady_clock::now();
+            for(int i=0;i<block;++i) {
+                const float x=float(.3*std::sin(.1*(b*block+i)));
+                checksum+=left.process(x,1,.5,m,cfg).wet;
+                checksum+=right.process(x,1,.5,m,cfg).wet;
+            }
+            const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+            if(b>=0){total+=ms;peak=std::max(peak,ms);if(ms>1000.*block/host)++over;}
+        }
+        if(!std::isfinite(checksum))return 2;
+        std::cout<<rate<<','<<arch<<",2,"<<block<<','<<total/blocks<<','<<peak<<','<<1000.*block/host<<','<<over<<','<<checksum<<"\n";
+    }
+    return 0;
+}
+int main(int argc,char** argv) {
+    if(argc==2 && std::string(argv[1])=="--benchmark")return benchmark();
+    // Every host/native pair: aligned dry/wet identity, stable shared latency.
+    RateBank bank;
+    for(int rate:{44100,48000,88200,96000,192000}) {
+        if(!bank.prepare(rate))return 1;
+        for(int native:{48000,96000,192000}) {
+            Model identity;identity.sampleRate=native;
+            RateChannel c;c.reset(identity);
+            const auto& cfg=bank.get(identity);
+            if(cfg.latency!=bank.latency||cfg.modelRate!=native)return 2;
+            double error=0,power=0;
+            for(int n=0;n<rate/10;++n) {
+                const float x=float(.4*std::sin(2*pi*1000*n/rate));
+                auto f=c.process(x,1,.5,identity,cfg);
+                const float expected=n>=bank.latency?float(.4*std::sin(2*pi*1000*(n-bank.latency)/rate)):0.f;
+                if(std::abs(f.dry-expected)>1e-6||!std::isfinite(f.wet))return 3;
+                if(n>bank.latency+rate/50){error+=(f.wet-expected)*(f.wet-expected);power+=expected*expected;}
+            }
+            if(std::sqrt(error/power)>.005)return 4;
+        }
+    }
+    if(bank.prepare(32000))return 5;
+    bank.prepare(host);
+    // Swap model rates mid-stream. Dry delay must not move, even on reset.
+    RateChannel c;Model m;c.reset(m);
+    for(int n=0;n<6000;++n) {
+        if(n==50||n==1600||n==3000) {
+            m=saturation(n==50?192000:n==1600?96000:48000);
+            c.changeModel(m,bank.get(m));
+        }
+        float x=n==1?.5f:0.f;
+        auto f=c.process(x,1,.5,m,bank.get(m));
+        if(f.dry!=(n==1+bank.latency?.5f:0.f)||!std::isfinite(f.wet))return 6;
+    }
+    double s[3]{};
+    for(int i=0;i<3;++i) {
+        const auto m=saturation(48000<<i);
+        s[i]=spur(bank.get(m),m);
+        std::cout<<"native "<<m.sampleRate<<" spurs dBc "<<s[i]<<"\n";
+        if(!std::isfinite(s[i]))return 7;
+    }
+    if(s[1]>s[0]-10||s[2]>s[0]-15)return 8;
+    return 0;
+}
