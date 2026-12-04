@@ -5,7 +5,14 @@ from pathlib import Path
 import numpy as np
 from train_audio import load_checkpoint
 
+def recurrent_spec(gates):
+    n=8*gates
+    return [('rnn.weight_ih_l0',(n,1)),('rnn.weight_hh_l0',(n,8)),('rnn.bias_ih_l0',(n,)),
+            ('rnn.bias_hh_l0',(n,)),('head.weight',(1,8)),('head.bias',(1,))]
+
 SPECS = {
+    'lstm8': (4,recurrent_spec(4)),
+    'gru8': (5,recurrent_spec(3)),
     'drive_mlp': (3, [('net.0.weight',(32,10)),('net.0.bias',(32,)),('net.2.weight',(1,32)),('net.2.bias',(1,))]),
     'mlp': (1, [('net.0.weight',(32,9)),('net.0.bias',(32,)),('net.2.weight',(1,32)),('net.2.bias',(1,))]),
     'tcn': (2, [('net.0.weight',(16,1,5)),('net.0.bias',(16,)),('net.2.weight',(16,16,5)),
@@ -15,8 +22,9 @@ SPECS = {
 def export_model(checkpoint, output):
     state=load_checkpoint(checkpoint)
     c=state['config']
-    if c['sample_rate']!=48000 or c['context']!=8 or c['model'] not in SPECS:
-        raise ValueError('Only Silver MLP/TCN/Drive MLP mono 48 kHz checkpoints are supported.')
+    recurrent=c['model'] in ('lstm8','gru8')
+    if c['sample_rate']!=48000 or c['context']!=(0 if recurrent else 8) or c['model'] not in SPECS or (recurrent and c.get('hidden')!=8):
+        raise ValueError('Unsupported Silver model configuration; expected mono 48 kHz.')
     if c['model']=='drive_mlp' and c.get('control')!='drive':
         raise ValueError('Invalid parametric control metadata.')
     arch,spec=SPECS[c['model']]
