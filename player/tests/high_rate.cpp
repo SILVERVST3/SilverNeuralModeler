@@ -3,6 +3,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <limits>
 using namespace silver;
 constexpr double pi=3.14159265358979323846;
 constexpr int host=48000;
@@ -14,20 +15,36 @@ Model saturation(int rate) {
 }
 double spur(const RateConfig& cfg,const Model& m) {
     RateChannel c;c.reset(m);
-    double energy=0,s1=0,c1=0,s3=0,c3=0,dc=0;
+    // Coherent one-second window. Fit DC, fundamental and third harmonic
+    // in double precision, then measure residual directly instead of
+    // subtracting nearly equal energies. N*N overflows signed int at 48 kHz.
     constexpr int N=48000;
+    constexpr double invN=1.0/double(N);
+    double s1=0,c1=0,s3=0,c3=0,dc=0;
+    std::vector<double> samples(N);
     for(int i=0;i<2*N;++i) {
         const float x=float(std::sin(2*pi*7000*i/host));
         const float y=c.process(x,1,.5,m,cfg).wet;
+        if(!std::isfinite(y))return std::numeric_limits<double>::quiet_NaN();
         if(i<N)continue;
+        samples[i-N]=y;
         const double t=2*pi*7000*(i-cfg.latency)/host;
-        energy+=double(y)*y;dc+=y;
+        dc+=y;
         s1+=y*std::sin(t);c1+=y*std::cos(t);
         s3+=y*std::sin(3*t);c3+=y*std::cos(3*t);
     }
-    const double fundamental=2*(s1*s1+c1*c1)/(N*N);
-    const double harmonic=2*(s3*s3+c3*c3)/(N*N);
-    const double residual=std::max(1e-15,energy/N-fundamental-harmonic-dc*dc/(N*N));
+    dc*=invN;s1*=2*invN;c1*=2*invN;s3*=2*invN;c3*=2*invN;
+    const double fundamental=.5*(s1*s1+c1*c1);
+    if(!std::isfinite(fundamental)||fundamental<1e-12)
+        return std::numeric_limits<double>::quiet_NaN();
+    double energy=0;
+    for(int j=0;j<N;++j) {
+        const double t=2*pi*7000*(j+N-cfg.latency)/host;
+        const double err=samples[j]-dc-s1*std::sin(t)-c1*std::cos(t)
+                         -s3*std::sin(3*t)-c3*std::cos(3*t);
+        energy+=err*err;
+    }
+    const double residual=std::max(1e-15,energy*invN);
     return 10*std::log10(residual/fundamental);
 }
 int benchmark() {
