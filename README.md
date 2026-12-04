@@ -1,0 +1,35 @@
+# Silver Neural Modeler — Fase 1 / v0.1.0
+
+Benchmark de treinamento supervisionado de áudio para Windows x64. Alvo: RX 580 8 GB, Core i5-12400, 16 GB RAM. Não é ainda um capturador de equipamentos ou plugin VST3.
+
+## Execução
+1. Instale Python 3.10 x64 (https://www.python.org/downloads/) com o launcher `py` e o driver Radeon compatível com sua GPU (https://www.amd.com/en/support/download/drivers.html).
+2. Extraia o ZIP para uma pasta gravável. Abra `instalar.bat` (não precisa executar como administrador). Instala dependências em `.venv`, isoladas do Python global; requer internet.
+3. Abra `testar.bat`. O programa testa CPU e DirectML, selecionando automaticamente a Radeon RX 580 quando identificada pelo nome. Caso haja mais de um adaptador sem identificação inequívoca, o relatório registra os nomes e solicita `--adapter N`.
+4. Envie `benchmark_result.json`. Mesmo com falha do DirectML, o teste CPU continua; o código de saída será 1 para indicar que algum backend/modelo falhou.
+5. Se a instalação DirectML não funcionar, use `instalar_cpu.bat` e `testar_cpu.bat` para um teste separado, com relatório `benchmark_cpu.json`.
+
+Para parâmetros adicionais, abra cmd na pasta:
+
+```
+testar.bat --adapter 1
+testar.bat --backend cpu --threads 12
+testar.bat --batch 32 --steps 300
+testar.bat --model tcn
+```
+
+Use `--adapter` somente depois de verificar a lista de adaptadores. Configuração padrão: batch 16, blocos de 1024 amostras, 100 atualizações, 5 de aquecimento, 6 threads, FP32, 48 kHz. Intervalos: batch 1–64; comprimento 64–4096; passos 1–10000; warmup 0–100; threads 1–64. Não execute durante mixagem ou gravação. Comece com os parâmetros padrão e monitore temperatura e GPU no Gerenciador de Tarefas. Não há telemetria, alteração de drivers ou configurações de overclock.
+
+## Metodologia
+- Redes MLP causal (353 parâmetros) e TCN causal (1409 parâmetros), janela de nove amostras.
+- Sinais sintéticos de múltiplos tons e ruído, alvo de saturação não linear com memória curta. Não há arquivos externos nem captura de um dispositivo real.
+- Oito batches repetidos, validação em sinal separado por semente; mesma inicialização e entradas na CPU e GPU. Aquecimento seguido de reinicialização do modelo e Adam.
+- Cronometragem por passo inclui forward, backward, atualização Adam e leituras sincronizantes de perda/peso; exclui preparação de dados, aquecimento e validação. Trata-se de throughput de treinamento em dados residentes, não latência de inferência VST3.
+- MSE, ESR e SNR de validação (menor ESR e maior SNR são melhores); RMSE de previsões entre dispositivos; razão de velocidade CPU/GPU. Avisos de fallback são registrados, mas o DirectML pode executar alguns operadores na CPU; o teste não comprova que toda operação ocorreu na GPU.
+- Critérios: passos sem exceção e pesos finitos, melhoria na validação, comparação de desempenho e precisão. Não se presume que GPU seja mais rápida. Repetir 3 vezes para decisões de desempenho. Não é teste prolongado de estabilidade.
+- A saída de diagnóstico de sucesso significa execução sem exceção; a chave `improved` indica separadamente se o modelo aprendeu.
+
+## Compatibilidade e limites
+DirectML está em manutenção e o pacote escolhido usa PyTorch 2.3.1; não atualizar torch de forma independente. A instalação Windows, as operações em RX 580 e o tempo real VST3 ainda precisam ser validados. O benchmark local foi executado em Linux CPU com PyTorch 2.10, não no computador alvo. Consulte https://learn.microsoft.com/en-us/windows/ai/directml/gpu-pytorch-windows e https://github.com/microsoft/DirectML.
+
+Próximas fases: WAV pareados e alinhamento, engine e checkpoints, interface Qt, captura e validação de áudio real, exportação e inferência C++/JUCE, modelagem paramétrica. LSTM/GRU ficam para testes posteriores de compatibilidade.
