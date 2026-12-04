@@ -1,5 +1,5 @@
 #define AppName "Silver Neural Suite"
-#define AppVersion "1.1.0-preview"
+#define AppVersion "1.1.1-preview"
 [Setup]
 AppId={{9E66F036-C94C-4A08-A8E1-DB70E54F2D1B}
 AppName={#AppName}
@@ -9,7 +9,7 @@ DefaultDirName={autopf}\SilverVST3\Silver Neural Suite
 DefaultGroupName=Silver Neural Suite
 DisableProgramGroupPage=yes
 OutputDir=..\installer-output
-OutputBaseFilename=Silver-Neural-Suite-1.1.0-preview-Windows-x64
+OutputBaseFilename=Silver-Neural-Suite-1.1.1-preview-Windows-x64
 Compression=lzma2/fast
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
