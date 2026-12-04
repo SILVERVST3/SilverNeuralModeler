@@ -36,3 +36,6 @@ Próximas fases: WAV pareados e alinhamento, engine e checkpoints, interface Qt,
 
 ## Etapa 2 (branch de desenvolvimento)
 Consulte [ETAPA2.md](ETAPA2.md) para instalação, treinamento com WAV, checkpoints e análise A/B. A validação Windows/DirectML da nova engine ainda está pendente.
+
+## Etapa 3 — interface Silver (prévia)
+Veja [ETAPA3.md](ETAPA3.md). Execute instalar_gui.bat e SilverNeuralModeler.bat após instalar o ambiente Python. A engine roda em subprocesso e salva checkpoints por época.
