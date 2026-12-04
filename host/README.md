@@ -51,3 +51,13 @@ Outputs: candidate checkpoints and training reports; fixed-capture frequency and
 python auto_train.py captures\drive_sweep runs\auto_01 --epochs 20 --alignment-confirmed
 ```
 CI includes synthetic fixed and parametric end-to-end training tests and a frozen EXE worker smoke test. The native host is still a separate download.
+
+## Host Lab 0.6 — Auto Refinement
+The AUTO TRAINER action now runs up to three refinement cycles. Choose initial epochs and maximum cycles. Each cycle trains fresh candidates on the same capture; the learning rate is halved, seed incremented and epoch budget increased to 2x/3x (capped at 200). With default 20 initial epochs the budgets are 20, 40, 60 per candidate, if all cycles are needed. This is bounded retraining, not continued optimizer state or automatic capture expansion. Stop as soon as the ESR engineering target is met, after two consecutive cycles with less than 2% relative improvement in the best worst-case ESR, or at the cycle limit. Preserve the best worst-case validation ESR, using mean ESR as a tiebreaker. No normalization of original or generated audio.
+
+Each round retains the original Auto Trainer reports, checkpoints, measurement comparisons and WAVs. The spectral_report.json records raw ESR/SNR, RMS and seven bands of power-spectrum differences from 20 Hz to 20 kHz for the selected candidate. The top-level refinement_report.json records all cycle settings, scores, stop reason, selected checkpoint and SHA-256 hashes of input files and exported model. Source capture fingerprint changes abort refinement; output directories must be new. Final output is model.snm only if the configured ESR target is reached, otherwise candidate_unvalidated.snm. Reusing selection validation over rounds can overfit; a genuinely independent final test is still required. Spectral analysis is diagnostic only, not automatic EQ or an additional acceptance gate.
+
+```bat
+python auto_refine.py captures\drive_sweep runs\refinement_01 --epochs 20 --rounds 3 --alignment-confirmed
+```
+Tests cover a worse later round, stop conditions, changed capture detection, actual parametric training and frozen EXE dispatch. CPU only; mono 48 kHz; single continuous control; GUI cannot cancel a running training cycle yet. The host remains a complementary executable. Standalone generated VST3, conventional FIR/IIR fitting, and independent blind verification are still pending.
