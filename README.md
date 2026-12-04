@@ -60,3 +60,6 @@ Veja [ETAPA9.md](ETAPA9.md) para LSTM/GRU, treinamento recorrente, exportação 
 
 ## Etapa 10 — distribuição Windows 1.0.0-preview
 Veja [ETAPA10.md](ETAPA10.md) para pacote experimental CPU-only, VST3 opcional, modelos sintéticos, instalação e preservação de projetos. Artefato disponível somente após validação de build e instalação. Não assinado; revisão de licenças pendente.
+
+## Etapa 11 — áudio 1.0.1-preview
+Veja [ETAPA11.md](ETAPA11.md): Auto Level RMS vinculado, comparação A/B com cópia de ganho equivalente e correção do exportador empacotado. Oversampling neural permanece pendente.
