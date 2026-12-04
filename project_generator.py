@@ -11,7 +11,7 @@ import struct
 import sys
 import tempfile
 
-ARCH={1:('mlp',353),2:('tcn',1409),3:('drive_mlp',385),4:('lstm8',361),5:('gru8',273)}
+ARCH={1:('mlp',353),2:('tcn',1409),3:('drive_mlp',385),4:('lstm8',361),5:('gru8',273),6:('fir1024',1024)}
 ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 ENGINE_FILES=('NeuralEngine.h','RateAdapter.h','engine/CMakeLists.txt','engine/Simd.h','engine/Simd.cpp','engine/Avx2.cpp')
 
@@ -80,7 +80,7 @@ def generate(run,output,name,code=None,authorized=False,experimental=False):
         (stage/'.gitignore').write_text('/build/\n/_deps/\n*.user\n',encoding='utf-8')
         (stage/'README.md').write_text(f"""# {name} — 0.1.0 preview
 
-Independent Silver neural effect generated from a locally authorized model. Model weights are embedded; no original plugin, Python, capture files or separate SNM required at runtime.
+Independent Silver DSP/neural effect generated from a locally authorized model. Model weights are embedded; no original plugin, Python, capture files or separate SNM required at runtime.
 
 - Architecture: {ARCH[arch][0]}, 48 kHz model domain.
 - Unique identity requested: Slvr / {code}. Check for collisions with your existing plugins; retain this code on updates.
