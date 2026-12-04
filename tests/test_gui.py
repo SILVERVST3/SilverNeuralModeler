@@ -39,7 +39,7 @@ def test_capture_dialog(tmp_path):
     from capture_gui import CaptureDialog
     app=QApplication.instance() or QApplication([])
     w=CaptureDialog()
-    for i in range(4):
+    for i in range(w.mode.count()):
         w.mode.setCurrentIndex(i)
         assert w.edits
     report=tmp_path/'report.json'
