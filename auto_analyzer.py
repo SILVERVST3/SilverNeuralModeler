@@ -75,7 +75,7 @@ def evaluate(outputs,measurement):
         recommendations=['tcn','mlp'] if colored else ['mlp','tcn']
     else:
         label='linear_colored' if colored else 'linear_flat'
-        recommendations=['IIR/FIR fit (future)'] if colored else ['gain/delay fit (future)']
+        recommendations=['fir1024','IIR fit (future)'] if colored else ['fir1024','gain/delay fit (future)']
     return dict(schema=1,classification=label,recommended_candidates=recommendations,
                 metrics=dict(additivity_relative_rms=add,homogeneity_relative_rms=hom,
                     repeat_relative_rms=repeat,silence_rms_dbfs=20*math.log10(max(noise,1e-12)),
