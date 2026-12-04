@@ -148,7 +148,7 @@ private:
 class PlayerEditor final : public juce::AudioProcessorEditor,private juce::Timer {
 public:
     explicit PlayerEditor(Player& p):AudioProcessorEditor(p),processor(p) {
-        setSize(570,310);
+        setSize(570,350);
         title.setText("SILVER  /  NEURAL PLAYER",juce::dontSendNotification);
         title.setFont(juce::Font(23.f,juce::Font::bold));addAndMakeVisible(title);
         for(auto* l:{&status,&meters}) {l->setColour(juce::Label::textColourId,juce::Colour(0xffd0d8e1));addAndMakeVisible(l);}
@@ -179,6 +179,37 @@ public:
                             "Only valid Silver MLP/TCN .snm files at 48 kHz are supported.");
                 });
         };
+        libraryButton.setButtonText("LIBRARY");
+        addAndMakeVisible(libraryButton);
+        addAndMakeVisible(library);
+        library.setTextWhenNothingSelected("Choose a model folder");
+        libraryButton.onClick=[this] {
+            chooser=std::make_unique<juce::FileChooser>("Select model library folder");
+            auto safe=juce::Component::SafePointer<PlayerEditor>(this);
+            chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectDirectories,
+                [safe](const juce::FileChooser& fc) {
+                    if(safe==nullptr)return;
+                    auto folder=fc.getResult();
+                    if(!folder.isDirectory())return;
+                    safe->library.clear(juce::dontSendNotification);
+                    safe->files.clear();
+                    auto found=folder.findChildFiles(juce::File::findFiles,false,"*.snm");
+                    for(const auto& file:found) {
+                        if(safe->files.size()>=512)break;
+                        if(file.getSize()<20||file.getSize()>static_cast<juce::int64>(silver::maxBytes))continue;
+                        safe->files.add(file);
+                        safe->library.addItem(file.getFileNameWithoutExtension(),safe->files.size());
+                    }
+                    safe->library.setTextWhenNothingSelected(safe->files.isEmpty()?"No .snm models":"Select model");
+                });
+        };
+        library.onChange=[this] {
+            const int i=library.getSelectedId()-1;
+            if(i>=0&&i<files.size()&&!processor.load(files[i])) {
+                library.setSelectedId(0,juce::dontSendNotification);
+                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,"Invalid model","The current model was preserved.");
+            }
+        };
         startTimerHz(15);timerCallback();
     }
     ~PlayerEditor() override {stopTimer();}
@@ -190,6 +221,7 @@ public:
         auto r=getLocalBounds().reduced(18);
         title.setBounds(r.removeFromTop(32));status.setBounds(r.removeFromTop(25));
         auto bar=r.removeFromTop(35);loadButton.setBounds(bar.removeFromLeft(225));bypass.setBounds(bar.removeFromRight(100));
+        auto lib=r.removeFromTop(35);libraryButton.setBounds(lib.removeFromLeft(100));lib.removeFromLeft(8);library.setBounds(lib);
         auto labels=r.removeFromTop(25);int w=labels.getWidth()/3;
         inputLabel.setBounds(labels.removeFromLeft(w));outputLabel.setBounds(labels.removeFromLeft(w));mixLabel.setBounds(labels);
         meters.setBounds(r.removeFromBottom(32));w=r.getWidth()/3;
@@ -206,7 +238,9 @@ private:
     juce::Label title,status,meters,inputLabel,outputLabel,mixLabel;
     juce::Slider input,output,mix;
     juce::ToggleButton bypass;
-    juce::TextButton loadButton;
+    juce::TextButton loadButton,libraryButton;
+    juce::ComboBox library;
+    juce::Array<juce::File> files;
     std::unique_ptr<Attachment> inputAttach,outputAttach,mixAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttach;
     std::unique_ptr<juce::FileChooser> chooser;
