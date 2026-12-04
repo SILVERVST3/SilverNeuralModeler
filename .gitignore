@@ -4,3 +4,18 @@ __pycache__/
 benchmark_result.json
 .venv-cpu/
 benchmark_cpu.json
+
+# Local audio captures and trained models
+runs/
+demo/
+*.pt
+
+# Distribution build outputs
+/build-test/
+/build-player/
+/dist/
+/build/
+/installer-output/
+/release-stage/
+/fixtures/
+*.spec

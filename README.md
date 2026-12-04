@@ -33,3 +33,33 @@ Use `--adapter` somente depois de verificar a lista de adaptadores. Configuraç�
 DirectML está em manutenção e o pacote escolhido usa PyTorch 2.3.1; não atualizar torch de forma independente. A instalação Windows, as operações em RX 580 e o tempo real VST3 ainda precisam ser validados. O benchmark local foi executado em Linux CPU com PyTorch 2.10, não no computador alvo. Consulte https://learn.microsoft.com/en-us/windows/ai/directml/gpu-pytorch-windows e https://github.com/microsoft/DirectML.
 
 Próximas fases: WAV pareados e alinhamento, engine e checkpoints, interface Qt, captura e validação de áudio real, exportação e inferência C++/JUCE, modelagem paramétrica. LSTM/GRU ficam para testes posteriores de compatibilidade.
+
+## Etapa 2 (branch de desenvolvimento)
+Consulte [ETAPA2.md](ETAPA2.md) para instalação, treinamento com WAV, checkpoints e análise A/B. A validação Windows/DirectML da nova engine ainda está pendente.
+
+## Etapa 3 — interface Silver (prévia)
+Veja [ETAPA3.md](ETAPA3.md). Execute instalar_gui.bat e SilverNeuralModeler.bat após instalar o ambiente Python. A engine roda em subprocesso e salva checkpoints por época.
+
+## Etapa 4 — Capture Lab (prévia)
+Veja [ETAPA4.md](ETAPA4.md) para gerar sinais de treinamento/medição, caracterizar ganho e THD, renderizar um modelo offline e comparar relatórios. Captura física continua manual via DAW.
+
+## Etapa 5 — Silver Neural Player VST3 (prévia)
+Veja [ETAPA5.md](ETAPA5.md). Exporte best.pt para .snm via Capture Lab; compile o Player em C++/JUCE ou baixe o artefato Windows do workflow após sucesso. O plugin suporta sessões de 48 kHz, mono e estéreo. Testes de paridade e build configurados; validação DAW pendente.
+
+## Etapa 6 — engine compartilhada (prévia)
+Veja [ETAPA6.md](ETAPA6.md) para integração C++, kernel AVX2 com fallback, benchmark de instâncias estéreo e biblioteca local de modelos do Player. Nenhum outro repositório Silver foi alterado.
+
+## Etapa 7 — Drive paramétrico (prévia)
+Veja [ETAPA7.md](ETAPA7.md). Capture múltiplas posições, treine Drive MLP, exporte .snm e utilize o novo controle Drive no VST3. Validação em posições intermediárias não treinadas. Compressores e múltiplos controles ficam para próxima evolução.
+
+## Etapa 8 — consolidação (prévia)
+Veja [ETAPA8.md](ETAPA8.md) para suporte multi-rate do Player, latência compensada, proteção DC/clip e validação pluginval. O treinamento permanece mono 48 kHz.
+
+## Etapa 9 — Silver Neural Dynamics (prévia)
+Veja [ETAPA9.md](ETAPA9.md) para LSTM/GRU, treinamento recorrente, exportação e inferência stateful. O treino usa CPU e WAVs independentes; fidelidade de compressores e validação em DAW ainda pendentes.
+
+## Etapa 10 — distribuição Windows 1.0.0-preview
+Veja [ETAPA10.md](ETAPA10.md) para pacote experimental CPU-only, VST3 opcional, modelos sintéticos, instalação e preservação de projetos. Artefato disponível somente após validação de build e instalação. Não assinado; revisão de licenças pendente.
+
+## Etapa 11 — áudio 1.0.1-preview
+Veja [ETAPA11.md](ETAPA11.md): Auto Level RMS vinculado, comparação A/B com cópia de ganho equivalente e correção do exportador empacotado. Oversampling neural permanece pendente.
