@@ -28,6 +28,9 @@ Check-Exit
 & $exe --worker auto_train "frozen-check/captures" "frozen-check/auto-train" --epochs 1 --steps 4 --batch 2 --length 256 --threads 2 --alignment-confirmed
 Check-Exit
 if (-not (Test-Path "frozen-check/auto-train/auto_train_report.json")) { throw "Auto Trainer report missing" }
+& $exe --worker auto_refine "frozen-check/captures" "frozen-check/refinement" --epochs 1 --steps 2 --batch 2 --length 256 --threads 2 --rounds 2 --alignment-confirmed
+Check-Exit
+if (-not (Test-Path "frozen-check/refinement/refinement_report.json")) { throw "Refinement report missing" }
 & $exe --worker demo_dynamics "frozen-check/dynamics" --seconds 2
 Check-Exit
 & $exe --worker train_dynamics "frozen-check/dynamics/train_dry.wav" "frozen-check/dynamics/train_wet.wav" "frozen-check/dynamics/validation_dry.wav" "frozen-check/dynamics/validation_wet.wav" --output "frozen-check/recurrent" --epochs 1 --steps 2 --batch 2 --length 256 --warmup 512 --threads 2 --delay 0 --val-delay 0
