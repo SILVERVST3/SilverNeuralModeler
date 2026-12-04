@@ -56,3 +56,20 @@ def test_capture_dialog(tmp_path):
     w.curve.setCurrentIndex(1)
     w.plot.grab()
     w.close()
+
+
+def test_host_dialog_parameter_selection():
+    from host_gui import HostDialog
+    app=QApplication.instance() or QApplication([])
+    w=HostDialog()
+    w.load_parameters([
+        {'index':2,'name':'Drive','normalized':.5,'text':'50%','automatable':True},
+        {'index':7,'name':'Read-only','normalized':.2,'text':'20%','automatable':False}
+    ])
+    assert w.selected_settings()==[]
+    w.widgets[0][0].setChecked(True);w.widgets[0][1].setValue(.75)
+    w.widgets[1][0].setChecked(True)
+    assert w.selected_settings()==[(2,.75)]
+    w.authorized.setChecked(True);w.bundle.setText('other.vst3')
+    assert not w.authorized.isChecked() and not w.parameters
+    w.show();app.processEvents();w.close()
