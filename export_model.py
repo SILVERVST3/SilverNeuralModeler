@@ -46,8 +46,12 @@ def export_model(checkpoint, output):
         f.write(payload)
     return len(flat)
 
-if __name__=='__main__':
+def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('checkpoint');p.add_argument('output')
     a=p.parse_args()
     print('Exported',export_model(a.checkpoint,a.output),'weights')
+
+
+if __name__=='__main__':
+    main()
