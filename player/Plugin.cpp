@@ -32,7 +32,7 @@ public:
     bool acceptsMidi() const override {return false;}
     bool producesMidi() const override {return false;}
     bool isMidiEffect() const override {return false;}
-    double getTailLengthSeconds() const override {return 0.5;}
+    double getTailLengthSeconds() const override {return 2.0;}
     int getNumPrograms() override {return 1;}
     int getCurrentProgram() override {return 0;}
     void setCurrentProgram(int) override {}
@@ -207,7 +207,7 @@ public:
     explicit PlayerEditor(Player& p):AudioProcessorEditor(p),processor(p) {
         setSize(650,380);
         title.setText("SILVER  /  NEURAL PLAYER",juce::dontSendNotification);
-        title.setFont(juce::Font(23.f,juce::Font::bold));addAndMakeVisible(title);
+        title.setFont(juce::Font(juce::FontOptions(23.f,juce::Font::bold)));addAndMakeVisible(title);
         for(auto* l:{&status,&meters}) {l->setColour(juce::Label::textColourId,juce::Colour(0xffd0d8e1));addAndMakeVisible(l);}
         for(auto* s:{&input,&output,&mix,&drive}) {
             s->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
@@ -239,7 +239,7 @@ public:
                     auto file=fc.getResult();
                     if(file.existsAsFile()&&!safe->processor.load(file))
                         juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,"Invalid model",
-                            "Only valid Silver MLP/TCN/Drive .snm files at 48 kHz are supported.");
+                            "Only valid Silver MLP/TCN/Drive/LSTM/GRU .snm files at 48 kHz are supported.");
                 });
         };
         libraryButton.setButtonText("LIBRARY");
