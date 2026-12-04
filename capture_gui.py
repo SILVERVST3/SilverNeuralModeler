@@ -8,7 +8,7 @@ from PySide6.QtGui import QDesktopServices, QPainter, QColor, QPen
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QWidget,
     QLineEdit,QPushButton,QComboBox,QSpinBox,QLabel,QFileDialog,QPlainTextEdit,QMessageBox)
 
-ROOT=Path(__file__).resolve().parent
+from runtime_paths import ROOT, worker_command
 FIELDS={
     'generate':[('folder','Pasta de captura','dir')],
     'measure':[('dry','WAV de medição original','wav'),('wet','WAV processado','wav'),
@@ -77,7 +77,7 @@ class CapturePlot(QWidget):
 class CaptureDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Neural Capture | v0.9.0')
+        self.setWindowTitle('Silver Neural Capture | v1.0.0 preview')
         self.resize(830,690)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -170,7 +170,8 @@ class CaptureDialog(QDialog):
         self.log.clear();self.start.setEnabled(False);self.mode.setEnabled(False)
         self.status.setText('Executando análise...')
         self.process.setWorkingDirectory(str(ROOT))
-        self.process.start(sys.executable,['-u','-X','utf8',*args])
+        program,arguments=worker_command(args)
+        self.process.start(program,arguments)
 
     def read_log(self):
         self.log.appendPlainText(bytes(self.process.readAllStandardOutput()).decode('utf-8',errors='replace'))
