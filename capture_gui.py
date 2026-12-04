@@ -16,9 +16,11 @@ FIELDS={
     'render':[('model','Modelo best.pt','pt'),('dry','WAV de entrada','wav'),('output','Salvar WAV neural','savewav')],
     'compare':[('reference','Relatório do equipamento','json'),('model','Relatório neural','json'),
                ('output','Salvar comparação','savejson')],
-    'export':[('model','Modelo best.pt','pt'),('output','Salvar modelo Silver','savesnm')]
+    'export':[('model','Modelo best.pt','pt'),('output','Salvar modelo Silver','savesnm')],
+    'parametric':[('manifest','Manifesto de capturas','json'),('output','Pasta de treinamento','dir')],
+    'parametric_demo':[('folder','Pasta vazia da demonstração','dir')]
 }
-LABELS=['Gerar sinais','Medir equipamento / modelo','Processar WAV com modelo','Comparar relatórios','Exportar modelo VST3']
+LABELS=['Gerar sinais','Medir equipamento / modelo','Processar WAV com modelo','Comparar relatórios','Exportar modelo VST3','Treinar Drive paramétrico','Gerar demo paramétrica']
 
 
 class CapturePlot(QWidget):
@@ -73,7 +75,7 @@ class CapturePlot(QWidget):
 class CaptureDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Neural Capture | v0.4.0')
+        self.setWindowTitle('Silver Neural Capture | v0.7.0')
         self.resize(830,690)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -118,6 +120,12 @@ class CaptureDialog(QDialog):
         self.delay=QLineEdit();self.delay.setPlaceholderText('Automático (vazio) ou atraso inteiro')
         if mode=='generate':self.form.addRow('Duração de treino (s)',self.seconds)
         if mode=='measure':self.form.addRow('Atraso em amostras',self.delay)
+        if mode=='render':
+            self.drive=QSpinBox();self.drive.setRange(0,100);self.drive.setValue(50)
+            self.form.addRow('Drive (%)',self.drive)
+        if mode=='parametric':
+            self.epochs=QSpinBox();self.epochs.setRange(1,10000);self.epochs.setValue(30)
+            self.form.addRow('Épocas totais',self.epochs)
 
     def browse(self,edit,kind):
         if kind=='dir':path=QFileDialog.getExistingDirectory(self,'Pasta')
@@ -144,9 +152,11 @@ class CaptureDialog(QDialog):
             elif mode=='measure':
                 args += [paths['dry'],paths['wet'],paths['manifest'],'--output',paths['output']]
                 if self.delay.text().strip():args+=['--delay',str(int(self.delay.text()))]
-            elif mode=='render':args += [paths['model'],paths['dry'],paths['output']]
+            elif mode=='render':args += [paths['model'],paths['dry'],paths['output'],'--drive',str(self.drive.value()/100)]
             elif mode=='compare':args += [paths['reference'],paths['model'],'--output',paths['output']]
-            else:args=[str(ROOT/'export_model.py'),paths['model'],paths['output']]
+            elif mode=='export':args=[str(ROOT/'export_model.py'),paths['model'],paths['output']]
+            elif mode=='parametric':args=[str(ROOT/'train_parametric.py'),paths['manifest'],'--output',paths['output'],'--epochs',str(self.epochs.value())]
+            else:args=[str(ROOT/'demo_parametric.py'),paths['folder']]
         except (ValueError,OSError) as exc:
             QMessageBox.warning(self,'Captura',str(exc));return
         self.report_path=paths.get('output') if mode in ('measure','compare') else None
