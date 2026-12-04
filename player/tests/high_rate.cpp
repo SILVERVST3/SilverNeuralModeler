@@ -50,8 +50,9 @@ double spur(const RateConfig& cfg,const Model& m) {
 int benchmark() {
     RateBank bank;if(!bank.prepare(host))return 1;
     std::cout<<"model_rate,arch,channels,block,mean_ms,max_ms,deadline_ms,overruns,checksum\n";
-    for(int rate:{48000,96000,192000})for(unsigned arch:{1u,2u}) {
-        Model m;m.arch=arch;m.sampleRate=rate;
+    for(int rate:{48000,96000,192000})for(unsigned arch:{1u,2u,6u,7u,8u}) {
+        if(rate!=48000&&(arch==7||arch==8))continue;
+        Model m;m.arch=arch;m.sampleRate=rate;m.controlCount=arch>=6?4:0;
         for(size_t i=0;i<m.weights.size();++i)m.weights[i]=float(.04*std::sin(double(i)));
         RateChannel left,right;left.reset(m);right.reset(m);
         const auto& cfg=bank.get(m);
@@ -108,6 +109,30 @@ int main(int argc,char** argv) {
         auto f=c.process(x,1,.5,m,bank.get(m));
         if(f.dry!=(n==1+bank.latency?.5f:0.f)||!std::isfinite(f.wet))return 6;
     }
+    // Control 1 drives candidate gate, with all other weights zero.
+    // Verify transport through equal-rate and rational conversion paths.
+    for(unsigned arch:{7u,8u}) {
+        Model dyn;dyn.arch=arch;dyn.controlCount=4;
+        const int gates=arch==7?32:24;
+        dyn.weights[16*6+2]=2.f;
+        dyn.weights[16*gates]=1.f; // first head weight, input stride=6
+        for(int rate:{48000,96000,44100}) {
+            if(!bank.prepare(rate))return 9;
+            RateChannel lo,hi;lo.reset(dyn);hi.reset(dyn);
+            double difference=0.;
+            for(int n=0;n<rate/10;++n) {
+                auto a=lo.process(.2f,1,.5f,dyn,bank.get(dyn),Controls{{0,0,0,0}});
+                auto b=hi.process(.2f,1,.5f,dyn,bank.get(dyn),Controls{{1,0,0,0}});
+                if(!std::isfinite(a.wet)||!std::isfinite(b.wet))return 10;
+                if(n>rate/20) {
+                    if(a.wet<0.f||a.wet>.4001f||b.wet<0.f||b.wet>.4001f)return 11;
+                    difference+=std::abs(a.wet-b.wet);
+                }
+            }
+            if(difference<1e-3)return 12;
+        }
+    }
+    bank.prepare(host);
     double s[3]{};
     for(int i=0;i<3;++i) {
         const auto m=saturation(48000<<i);

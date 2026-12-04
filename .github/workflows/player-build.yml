@@ -44,6 +44,12 @@ jobs:
             & build-test/Release/neural_parity.exe "fixtures/multi_$n.snm" "fixtures/multi_$n.txt"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          foreach ($kind in 'multi_lstm8','multi_gru8') {
+            foreach ($n in 2,3,4) {
+              & build-test/Release/neural_parity.exe "fixtures/${kind}_$n.snm" "fixtures/${kind}_$n.txt"
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
       - name: Benchmark native-rate stereo processing
         shell: pwsh
         run: |

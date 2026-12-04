@@ -53,6 +53,25 @@ def test_train_resume_and_render(tmp_path):
     x,sr=sf.read(out/'a.wav');y,_=sf.read(out/'b.wav')
     assert sr==48000 and len(x)==96000 and np.isfinite(x).all()
     assert np.allclose(x,y,atol=2e-6)
-    with pytest.raises(ValueError):export_model(out/'best.pt',out/'unsupported.snm')
+    import struct
+    snm=out/'model.snm'
+    assert export_model(out/'best.pt',snm)==393
+    assert struct.unpack('<8sIIII',snm.read_bytes()[:24])==(b'SILVERN2',8,48000,393,4)
     a.epochs=3;a.warmup=1024
     with pytest.raises(ValueError,match='Resume'):train(a)
+
+
+@pytest.mark.parametrize('kind,arch,gates',[('multi_lstm8',7,32),('multi_gru8',8,24)])
+@pytest.mark.parametrize('n',[2,3,4])
+def test_export_conditioned(tmp_path,kind,arch,gates,n):
+    import struct
+    m=AdvancedDynamics(kind,n)
+    ck=tmp_path/'model.pt';out=tmp_path/'model.snm'
+    config=dict(model=kind,sample_rate=48000,context=0,hidden=8,controls=[f'P{i+1}' for i in range(n)])
+    torch.save(dict(config=config,weights=m.state_dict()),ck)
+    count=export_model(ck,out)
+    assert count==gates*(12+n)+9
+    assert struct.unpack('<8sIIII',out.read_bytes()[:24])==(b'SILVERN2',arch,48000,count,n)
+    config['sample_rate']=96000
+    torch.save(dict(config=config,weights=m.state_dict()),ck)
+    with pytest.raises(ValueError):export_model(ck,tmp_path/'bad.snm')

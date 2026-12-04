@@ -5,9 +5,9 @@ from pathlib import Path
 import numpy as np
 from train_audio import load_checkpoint
 
-def recurrent_spec(gates):
+def recurrent_spec(gates,inputs=1):
     n=8*gates
-    return [('rnn.weight_ih_l0',(n,1)),('rnn.weight_hh_l0',(n,8)),('rnn.bias_ih_l0',(n,)),
+    return [('rnn.weight_ih_l0',(n,inputs)),('rnn.weight_hh_l0',(n,8)),('rnn.bias_ih_l0',(n,)),
             ('rnn.bias_hh_l0',(n,)),('head.weight',(1,8)),('head.bias',(1,))]
 
 SPECS = {
@@ -22,7 +22,7 @@ SPECS = {
 def export_model(checkpoint, output):
     state=load_checkpoint(checkpoint)
     c=state['config']
-    if c['model']=='multi_mlp':
+    if c['model'] in ('multi_mlp','multi_lstm8','multi_gru8'):
         return export_multi(state,checkpoint,output)
     recurrent=c['model'] in ('lstm8','gru8')
     rate=c['sample_rate']
@@ -51,15 +51,19 @@ def export_model(checkpoint, output):
 
 def export_multi(state,checkpoint,output):
     c=state['config'];rate=c['sample_rate'];names=c['controls']
-    if rate not in (48000,96000,192000) or c['context']!=8 or not isinstance(names,list) or not 2<=len(names)<=4:
-        raise ValueError('Invalid MultiMLP configuration.')
+    recurrent=c['model'] in ('multi_lstm8','multi_gru8')
+    if (rate not in (48000,96000,192000) or c['context']!=(0 if recurrent else 8)
+            or (recurrent and (rate!=48000 or c.get('hidden')!=8))
+            or not isinstance(names,list) or not 2<=len(names)<=4):
+        raise ValueError('Invalid conditioned model configuration.')
     if any(not isinstance(n,str) or not n.strip() or n!=n.strip() or len(n)>64 or
            any(ord(ch)<32 or 127<=ord(ch)<160 for ch in n) for n in names):
         raise ValueError('Invalid control names.')
     if len({n.casefold() for n in names})!=len(names):
         raise ValueError('Duplicate control names.')
     n=len(names)
-    spec=[('net.0.weight',(32,9+n)),('net.0.bias',(32,)),('net.2.weight',(1,32)),('net.2.bias',(1,))]
+    arch={'multi_mlp':6,'multi_lstm8':7,'multi_gru8':8}[c['model']]
+    spec=recurrent_spec(4 if arch==7 else 3,2+n) if recurrent else [('net.0.weight',(32,9+n)),('net.0.bias',(32,)),('net.2.weight',(1,32)),('net.2.bias',(1,))]
     weights=state['weights']
     if set(weights)!=set(k for k,_ in spec):raise ValueError('Unexpected MultiMLP weights.')
     arrays=[]
@@ -70,7 +74,7 @@ def export_multi(state,checkpoint,output):
         arrays.append(v.astype('<f4').ravel())
     flat=np.concatenate(arrays).astype('<f4')
     labels=b''.join(name.encode('utf-8').ljust(257,b'\0') for name in names)+bytes(257*(4-n))
-    payload=struct.pack('<8sIIII',b'SILVERN2',6,rate,len(flat),n)+labels+flat.tobytes()
+    payload=struct.pack('<8sIIII',b'SILVERN2',arch,rate,len(flat),n)+labels+flat.tobytes()
     out=Path(output)
     if out.resolve()==Path(checkpoint).resolve():raise ValueError('Output must not overwrite checkpoint.')
     with out.open('xb') as f:f.write(payload)

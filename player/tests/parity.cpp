@@ -24,7 +24,7 @@ int main(int argc,char** argv) {
     while(fixture>>x>>y) {
         if(m.arch==3 && !(fixture>>d))return 8;
         Controls controls=defaultControls;
-        if(m.arch==6)for(unsigned k=0;k<m.controlCount;++k)if(!(fixture>>controls[k]))return 9;
+        if(m.controlCount>0)for(unsigned k=0;k<m.controlCount;++k)if(!(fixture>>controls[k]))return 9;
         float actual=c.process(x,m,d,controls);
         if(!std::isfinite(actual)) return 5;
         maxError=std::max(maxError,std::abs(double(actual)-y));

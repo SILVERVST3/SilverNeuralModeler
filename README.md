@@ -71,4 +71,4 @@ Veja [ETAPA12.md](ETAPA12.md): treino MLP/TCN com capturas nativas a 96/192 kHz,
 Veja [ETAPA13.md](ETAPA13.md): MultiMLP de 2–4 controles, capturas nativas, treino/validação/teste separados, retomada e renderização offline. A etapa 13B acrescenta exportação SILVERN2 e Player com quatro slots de automação, nomes de controles no painel e preservação de SILVERN1.
 
 ## Etapa 14A — Neural Dynamics Advanced (prévia offline)
-Veja [ETAPA14.md](ETAPA14.md): LSTM/GRU condicionadas, treinamento em sequências contínuas, saída por ganho, avaliação de envelope e teste independente. Exportação e Player ficam para 14B.
+Veja [ETAPA14.md](ETAPA14.md): LSTM/GRU condicionadas, treinamento em sequências contínuas, saída por ganho, avaliação de envelope e teste independente. A etapa 14B acrescenta SILVERN2 (arquiteturas 7/8), inferência C++ com os quatro slots existentes e medições de dinâmica.
