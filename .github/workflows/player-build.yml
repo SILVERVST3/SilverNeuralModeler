@@ -6,7 +6,7 @@ on:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 35
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -70,4 +70,33 @@ jobs:
         with:
           name: Silver-Neural-Player-Windows-x64
           path: build-player/SilverNeuralPlayer_artefacts/Release/VST3/
+          if-no-files-found: error
+
+      - name: Ensure Inno Setup 6 is available
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup compiler missing' }
+      - name: Freeze desktop app and create installer
+        shell: pwsh
+        run: ./packaging/build_installer.ps1
+      - name: Smoke-test installation and uninstall
+        shell: pwsh
+        run: ./packaging/test_installer.ps1
+      - name: Generate installer checksum
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer-output -Filter '*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Installer missing' }
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($setup.Name)" | Set-Content installer-output/SHA256.txt -Encoding ascii
+      - name: Upload experimental installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Silver-Neural-Suite-1.0.0-preview-Windows-x64
+          path: installer-output/
           if-no-files-found: error
