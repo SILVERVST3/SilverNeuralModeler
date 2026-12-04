@@ -54,3 +54,6 @@ Veja [ETAPA7.md](ETAPA7.md). Capture múltiplas posições, treine Drive MLP, ex
 
 ## Etapa 8 — consolidação (prévia)
 Veja [ETAPA8.md](ETAPA8.md) para suporte multi-rate do Player, latência compensada, proteção DC/clip e validação pluginval. O treinamento permanece mono 48 kHz.
+
+## Etapa 9 — Silver Neural Dynamics (prévia)
+Veja [ETAPA9.md](ETAPA9.md) para LSTM/GRU, treinamento recorrente, exportação e inferência stateful. O treino usa CPU e WAVs independentes; fidelidade de compressores e validação em DAW ainda pendentes.
