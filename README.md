@@ -45,3 +45,6 @@ Veja [ETAPA4.md](ETAPA4.md) para gerar sinais de treinamento/medição, caracter
 
 ## Etapa 5 — Silver Neural Player VST3 (prévia)
 Veja [ETAPA5.md](ETAPA5.md). Exporte best.pt para .snm via Capture Lab; compile o Player em C++/JUCE ou baixe o artefato Windows do workflow após sucesso. O plugin suporta sessões de 48 kHz, mono e estéreo. Testes de paridade e build configurados; validação DAW pendente.
+
+## Etapa 6 — engine compartilhada (prévia)
+Veja [ETAPA6.md](ETAPA6.md) para integração C++, kernel AVX2 com fallback, benchmark de instâncias estéreo e biblioteca local de modelos do Player. Nenhum outro repositório Silver foi alterado.
