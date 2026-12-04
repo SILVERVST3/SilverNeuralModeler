@@ -21,3 +21,15 @@ def test_worker_rejects_unknown():
             worker('not_a_command',[])
     finally:
         sys.argv=old
+
+def test_export_worker_end_to_end(tmp_path, monkeypatch):
+    import torch
+    from benchmark import AudioMLP
+    checkpoint=tmp_path/'best.pt'
+    target=tmp_path/'model.snm'
+    torch.save(dict(config=dict(model='mlp',sample_rate=48000,context=8),
+                    weights=AudioMLP().state_dict()),checkpoint)
+    monkeypatch.setattr(sys,'argv',['suite.py'])
+    assert worker('export_model',[str(checkpoint),str(target)])==0
+    assert target.read_bytes()[:8]==b'SILVERN1'
+    assert target.stat().st_size==1432
