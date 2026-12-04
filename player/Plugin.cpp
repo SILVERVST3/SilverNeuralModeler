@@ -98,7 +98,18 @@ public:
         bool hasDrive=false;
         for(int i=0;i<state.getNumChildren();++i)
             if(state.getChild(i).getProperty("id").toString()=="drive")hasDrive=true;
-        if(!hasDrive)params.getParameter("drive")->setValueNotifyingHost(.5f);
+        if(!hasDrive) {
+            auto current=params.copyState();
+            for(int i=0;i<current.getNumChildren();++i) {
+                auto child=current.getChild(i);
+                if(child.getProperty("id").toString()=="drive") {
+                    auto copy=child.createCopy();
+                    copy.setProperty("value",50.f,nullptr);
+                    state.addChild(copy,-1,nullptr);
+                    break;
+                }
+            }
+        }
         params.replaceState(state);
     }
     juce::AudioProcessorValueTreeState params;
