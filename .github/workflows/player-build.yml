@@ -6,7 +6,7 @@ on:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,9 +49,9 @@ jobs:
           path: engine_performance.csv
           if-no-files-found: error
       - name: Configure VST3
-        run: cmake -S player -B build-player -A x64
+        run: cmake -S player -B build-player -A x64 -DSILVER_BUILD_CAPTURE_HOST=ON
       - name: Build VST3
-        run: cmake --build build-player --config Release --target SilverNeuralPlayer_VST3 --parallel 2
+        run: cmake --build build-player --config Release --target SilverNeuralPlayer_VST3 SilverPluginHost --parallel 2
       - name: Validate VST3 with pluginval (level 5)
         shell: pwsh
         run: |
@@ -97,6 +97,6 @@ jobs:
       - name: Upload experimental installer
         uses: actions/upload-artifact@v4
         with:
-          name: Silver-Neural-Suite-1.0.1-preview-Windows-x64
+          name: Silver-Neural-Suite-1.1.0-preview-Windows-x64
           path: installer-output/
           if-no-files-found: error
