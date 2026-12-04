@@ -4,9 +4,9 @@ import struct
 from pathlib import Path
 import numpy as np
 from train_audio import load_checkpoint
-from benchmark import MODELS
 
 SPECS = {
+    'drive_mlp': (3, [('net.0.weight',(32,10)),('net.0.bias',(32,)),('net.2.weight',(1,32)),('net.2.bias',(1,))]),
     'mlp': (1, [('net.0.weight',(32,9)),('net.0.bias',(32,)),('net.2.weight',(1,32)),('net.2.bias',(1,))]),
     'tcn': (2, [('net.0.weight',(16,1,5)),('net.0.bias',(16,)),('net.2.weight',(16,16,5)),
                 ('net.2.bias',(16,)),('net.4.weight',(1,16,1)),('net.4.bias',(1,))])
@@ -16,7 +16,9 @@ def export_model(checkpoint, output):
     state=load_checkpoint(checkpoint)
     c=state['config']
     if c['sample_rate']!=48000 or c['context']!=8 or c['model'] not in SPECS:
-        raise ValueError('Only Silver MLP/TCN mono 48 kHz checkpoints are supported.')
+        raise ValueError('Only Silver MLP/TCN/Drive MLP mono 48 kHz checkpoints are supported.')
+    if c['model']=='drive_mlp' and c.get('control')!='drive':
+        raise ValueError('Invalid parametric control metadata.')
     arch,spec=SPECS[c['model']]
     weights=state['weights']
     if set(weights)!=set(k for k,_ in spec):
