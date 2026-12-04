@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QMessageBox, QSplitter, QCheckBox)
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
-ROOT = Path(__file__).resolve().parent
+from runtime_paths import ROOT, DATA, FROZEN, worker_command
 STYLE = """
 QWidget {background:#20252b;color:#e2e6ec;font-size:13px;}
 QGroupBox {border:1px solid #424b55;border-radius:7px;margin-top:12px;padding:12px 8px 8px;}
@@ -95,7 +95,7 @@ class LossChart(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('Silver Neural Modeler | v0.9.0')
+        self.setWindowTitle('Silver Neural Modeler | v1.0.0 preview')
         self.resize(1100,730)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -126,11 +126,11 @@ class Window(QMainWindow):
         self.dry=self.path_field(form,'Entrada seca',False)
         self.wet=self.path_field(form,'Saída processada',False)
         self.out=self.path_field(form,'Pasta do modelo',True)
-        self.out.setText(str(ROOT/'runs'/'first'))
+        self.out.setText(str(DATA/'runs'/'first'))
         ll.addWidget(data)
         settings=QGroupBox('02  |  Configuração'); sf=QFormLayout(settings)
         self.model=QComboBox(); self.model.addItems(['mlp','tcn']); sf.addRow('Arquitetura',self.model)
-        self.backend=QComboBox(); self.backend.addItems(['cpu','auto','dml']); sf.addRow('Dispositivo',self.backend)
+        self.backend=QComboBox(); self.backend.addItems(['cpu'] if FROZEN else ['cpu','auto','dml']); sf.addRow('Dispositivo',self.backend)
         self.epochs=self.spin(sf,'Épocas totais',1,10000,20)
         self.steps=self.spin(sf,'Passos/época',1,10000,100)
         self.batch=self.spin(sf,'Batch',1,64,16)
@@ -223,7 +223,8 @@ class Window(QMainWindow):
         self.status.setText('Iniciando engine neural...')
         self.set_busy(True)
         self.process.setWorkingDirectory(str(ROOT))
-        self.process.start(sys.executable,['-u','-X','utf8',*args])
+        program,arguments=worker_command(args)
+        self.process.start(program,arguments)
 
     def set_busy(self,busy):
         for w in self.controls: w.setEnabled(not busy)
