@@ -23,6 +23,8 @@ Check-Exit
 Check-Exit
 & $exe --worker capture_audio render "frozen-check/run/best.pt" "frozen-check/captures/dry_0.wav" "frozen-check/render.wav" --drive 0.5
 Check-Exit
+& $exe --worker match_audio "frozen-check/captures/wet_0.wav" "frozen-check/render.wav" "frozen-check/matched.wav"
+Check-Exit
 & $exe --worker demo_dynamics "frozen-check/dynamics" --seconds 2
 Check-Exit
 & $exe --worker train_dynamics "frozen-check/dynamics/train_dry.wav" "frozen-check/dynamics/train_wet.wav" "frozen-check/dynamics/validation_dry.wav" "frozen-check/dynamics/validation_wet.wav" --output "frozen-check/recurrent" --epochs 1 --steps 2 --batch 2 --length 256 --warmup 512 --threads 2 --delay 0 --val-delay 0
