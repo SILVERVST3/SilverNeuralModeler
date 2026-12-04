@@ -95,7 +95,7 @@ class LossChart(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('Silver Neural Modeler | v0.3.0')
+        self.setWindowTitle('Silver Neural Modeler | v0.4.0')
         self.resize(1100,730)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -158,7 +158,15 @@ class Window(QMainWindow):
         folder=QPushButton('Abrir pasta'); folder.clicked.connect(self.open_folder); ab.addWidget(folder)
         rl.addLayout(ab)
         self.log=QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumBlockCount(1500); rl.addWidget(self.log,1)
-        self.controls=[data,settings]
+        self.capture_button=QPushButton('CAPTURE LAB')
+        self.capture_button.clicked.connect(self.open_capture)
+        ll.insertWidget(ll.count()-1,self.capture_button)
+        self.controls=[data,settings,self.capture_button]
+
+    def open_capture(self):
+        from capture_gui import CaptureDialog
+        self.media.stop()
+        CaptureDialog(self).exec()
 
     def path_field(self,form,label,is_dir):
         w=QWidget(); row=QHBoxLayout(w); row.setContentsMargins(0,0,0,0)
