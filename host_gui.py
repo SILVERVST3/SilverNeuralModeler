@@ -14,7 +14,7 @@ from capture_gui import CapturePlot
 class HostDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.4')
+        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.5')
         self.resize(950,720)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -47,6 +47,8 @@ class HostDialog(QDialog):
         self.analyze=QCheckBox('Auto Analyzer — linearidade, repetibilidade e memória')
         self.analyze.setChecked(True);form.addRow(self.analyze)
         self.sweep_control=QComboBox();form.addRow('Controle contínuo para captura paramétrica',self.sweep_control)
+        self.train_epochs=QSpinBox();self.train_epochs.setRange(1,200);self.train_epochs.setValue(20)
+        form.addRow('Épocas por candidato neural',self.train_epochs)
         self.inspect.clicked.connect(self.inspect_plugin)
         self.read_params.clicked.connect(self.inspect_parameters)
         self.bundle.textChanged.connect(self.invalidate)
@@ -61,13 +63,14 @@ class HostDialog(QDialog):
         row=QHBoxLayout();layout.addLayout(row)
         self.start=QPushButton('CAPTURAR E MEDIR');self.start.clicked.connect(self.start_capture);row.addWidget(self.start)
         self.sweep_button=QPushButton('CAPTURA PARAMÉTRICA');self.sweep_button.clicked.connect(self.start_sweep);row.addWidget(self.sweep_button)
+        self.auto_train_button=QPushButton('AUTO TRAINER');self.auto_train_button.clicked.connect(self.start_training);row.addWidget(self.auto_train_button)
         self.open=QPushButton('Abrir pasta da captura');self.open.setEnabled(False);row.addWidget(self.open)
         self.open.clicked.connect(lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.last_folder))) if self.last_folder else None)
         self.curve=QComboBox();self.curve.addItems(['Resposta em frequência','Curva de ganho / nível'])
         layout.addWidget(self.curve);self.plot=CapturePlot();layout.addWidget(self.plot,1)
         self.curve.currentIndexChanged.connect(self.change_plot)
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(1000);layout.addWidget(self.log,1)
-        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button]
+        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button,self.train_epochs,self.auto_train_button]
         self.buttons=[]
 
     def add_path(self,form,label,edit,kind):
@@ -194,6 +197,23 @@ class HostDialog(QDialog):
             self.launch('sweep',program,args)
         except (OSError,ValueError) as e:self.status.setText(str(e))
 
+    def start_training(self):
+        if self.operation:return
+        chosen=QFileDialog.getExistingDirectory(self,'Selecionar captura concluída',str(self.last_folder or DATA))
+        if not chosen:return
+        folder=Path(chosen).resolve()
+        if not ((folder/'capture_run.json').is_file() or (folder/'captures.json').is_file()):
+            self.status.setText('Selecione uma pasta de captura completa.');return
+        answer=QMessageBox.question(self,'Verificação da captura',
+            'Confirma autorização para modelar este áudio e que verificou o alinhamento e as configurações do plugin?')
+        if answer!=QMessageBox.StandardButton.Yes:return
+        import uuid
+        dest=folder/('auto-train-'+uuid.uuid4().hex[:8])
+        program,args=worker_command([str(ROOT/'auto_train.py'),str(folder),str(dest),
+                                     '--epochs',str(self.train_epochs.value()),'--alignment-confirmed'])
+        self.last_folder=dest;self.open.setEnabled(False)
+        self.launch('training',program,args)
+
     def change_plot(self,index):
         self.plot.kind='response' if index==0 else 'level';self.plot.update()
 
@@ -231,6 +251,10 @@ class HostDialog(QDialog):
                 report=json.loads(self.result_path.read_text(encoding='utf-8-sig'))
                 self.load_parameters(report['parameters']);self.inspected_class=self.classes.currentData()
                 message=f'{len(self.parameters)} parâmetros. Marque somente os que deseja alterar.'
+            elif op=='training':
+                r=json.loads((self.last_folder/'auto_train_report.json').read_text(encoding='utf-8'))
+                status='meta atingida' if r['quality_target_met'] else 'meta NÃO atingida; candidato experimental'
+                message=f"Auto Trainer: {r['selected']['model']} | ESR {r['worst_validation_esr']:.5g} | {status} | {r['exported_model']}"
             elif op=='sweep':
                 report=json.loads((self.last_folder/'sweep_report.json').read_text(encoding='utf-8'))
                 message=f"Captura paramétrica: {report['training_count']} posições de treino, {report['validation_count']} de validação. Manifesto captures.json. Alertas de alinhamento: {report['alignment_warnings']}. Verifique antes de treinar no Capture Lab."
