@@ -20,9 +20,10 @@ FIELDS={
     'parametric':[('manifest','Manifesto de capturas','json'),('output','Pasta de treinamento','dir')],
     'parametric_demo':[('folder','Pasta vazia da demonstração','dir')],
     'dynamics':[('dry','Entrada treino','wav'),('wet','Saída treino','wav'),('val_dry','Entrada validação independente','wav'),('val_wet','Saída validação independente','wav'),('output','Pasta de treinamento','dir')],
-    'dynamics_demo':[('folder','Pasta vazia da demonstração','dir')]
+    'dynamics_demo':[('folder','Pasta vazia da demonstração','dir')],
+    'level_match':[('reference','WAV de referência','wav'),('prediction','WAV do modelo','wav'),('output','Salvar cópia RMS equivalente','savewav')]
 }
-LABELS=['Gerar sinais','Medir equipamento / modelo','Processar WAV com modelo','Comparar relatórios','Exportar modelo VST3','Treinar Drive paramétrico','Gerar demo paramétrica','Treinar LSTM / GRU','Gerar demo dinâmica']
+LABELS=['Gerar sinais','Medir equipamento / modelo','Processar WAV com modelo','Comparar relatórios','Exportar modelo VST3','Treinar Drive paramétrico','Gerar demo paramétrica','Treinar LSTM / GRU','Gerar demo dinâmica','Comparação A/B — RMS equivalente']
 
 
 class CapturePlot(QWidget):
@@ -163,6 +164,7 @@ class CaptureDialog(QDialog):
             elif mode=='parametric':args=[str(ROOT/'train_parametric.py'),paths['manifest'],'--output',paths['output'],'--epochs',str(self.epochs.value())]
             elif mode=='parametric_demo':args=[str(ROOT/'demo_parametric.py'),paths['folder']]
             elif mode=='dynamics':args=[str(ROOT/'train_dynamics.py'),paths['dry'],paths['wet'],paths['val_dry'],paths['val_wet'],'--output',paths['output'],'--epochs',str(self.epochs.value()),'--model',self.arch.currentText()]
+            elif mode=='level_match':args=[str(ROOT/'match_audio.py'),paths['reference'],paths['prediction'],paths['output']]
             else:args=[str(ROOT/'demo_dynamics.py'),paths['folder']]
         except (ValueError,OSError) as exc:
             QMessageBox.warning(self,'Captura',str(exc));return
