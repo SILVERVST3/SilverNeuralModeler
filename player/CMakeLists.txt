@@ -39,3 +39,11 @@ if(SILVER_BUILD_PLUGIN)
   target_link_libraries(SilverNeuralPlayer PRIVATE Silver::NeuralEngine juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()
+
+option(SILVER_BUILD_CAPTURE_HOST "Build experimental offline VST3 host" OFF)
+if(SILVER_BUILD_CAPTURE_HOST)
+  if(NOT SILVER_BUILD_PLUGIN)
+    message(FATAL_ERROR "Enable SILVER_BUILD_PLUGIN for the combined integration build")
+  endif()
+  add_subdirectory(../host silver_capture_host)
+endif()
