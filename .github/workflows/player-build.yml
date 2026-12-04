@@ -1,7 +1,7 @@
 name: Silver Neural Player VST3
 on:
   push:
-    branches: ["develop/phase5-**", "main"]
+    branches: ["develop/**", "main"]
   workflow_dispatch:
 jobs:
   windows:
@@ -30,6 +30,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & build-test/Release/neural_parity.exe fixtures/tcn.snm fixtures/tcn.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Benchmark stereo engine instances
+        shell: pwsh
+        run: |
+          & build-test/Release/neural_performance.exe 32 | Out-File -Encoding utf8 engine_performance.csv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content engine_performance.csv
+      - name: Upload engine benchmark
+        uses: actions/upload-artifact@v4
+        with:
+          name: Silver-Neural-Engine-Benchmark
+          path: engine_performance.csv
+          if-no-files-found: error
       - name: Configure VST3
         run: cmake -S player -B build-player -A x64
       - name: Build VST3
