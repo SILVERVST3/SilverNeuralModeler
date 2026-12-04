@@ -193,7 +193,7 @@ def compare_reports(reference,model):
     return dict(measurement_sha256=reference['measurement_sha256'],rows=rows,mean_absolute_gain_error_db=float(np.mean([abs(r['gain_error_db']) for r in rows])))
 
 
-def render_model(model_path, dry, output, threads=6, block=4096):
+def render_model(model_path, dry, output, threads=6, block=4096, drive=.5):
     import torch
     from benchmark import MODELS
     from train_audio import load_checkpoint
@@ -206,7 +206,15 @@ def render_model(model_path, dry, output, threads=6, block=4096):
     config=checkpoint['config']
     if config['sample_rate']!=RATE or config['context']!=8:
         raise ValueError('Unsupported model configuration.')
-    model=MODELS[config['model']]()
+    if not math.isfinite(drive) or not 0<=drive<=1:
+        raise ValueError('Drive must be between 0 and 1.')
+    parametric=config['model']=='drive_mlp'
+    if parametric:
+        from parametric_model import DriveMLP
+        if config.get('control')!='drive':raise ValueError('Invalid control metadata.')
+        model=DriveMLP()
+    else:
+        model=MODELS[config['model']]()
     model.load_state_dict(checkpoint['weights'])
     model.eval()
     with sf.SoundFile(str(dry)) as src:
@@ -221,7 +229,8 @@ def render_model(model_path, dry, output, threads=6, block=4096):
                     x=src.read(block,dtype='float32')
                     if not len(x): break
                     z=np.concatenate([history,x])
-                    p=model(torch.from_numpy(z[None])).numpy()[0]
+                    samples=torch.from_numpy(z[None])
+                    p=(model(samples,torch.tensor([[drive]],dtype=torch.float32)) if parametric else model(samples)).numpy()[0]
                     if not np.isfinite(p).all():
                         raise ValueError('Nonfinite model output.')
                     dst.write(p)
@@ -243,7 +252,7 @@ def main():
     g=sub.add_parser('generate');g.add_argument('folder');g.add_argument('--seconds',type=int,default=60)
     m=sub.add_parser('measure');m.add_argument('dry');m.add_argument('wet');m.add_argument('manifest')
     m.add_argument('--delay',type=int);m.add_argument('--output',required=True)
-    r=sub.add_parser('render');r.add_argument('model');r.add_argument('dry');r.add_argument('output')
+    r=sub.add_parser('render');r.add_argument('model');r.add_argument('dry');r.add_argument('output');r.add_argument('--drive',type=float,default=.5)
     c=sub.add_parser('compare');c.add_argument('reference');c.add_argument('model');c.add_argument('--output',required=True)
     a=p.parse_args()
     if a.command=='generate':
@@ -253,7 +262,7 @@ def main():
         write_report(a.output,measure(a.dry,a.wet,a.manifest,a.delay))
         print('Report:',a.output)
     elif a.command=='render':
-        render_model(a.model,a.dry,a.output)
+        render_model(a.model,a.dry,a.output,drive=a.drive)
         print('Model WAV:',a.output)
     else:
         write_report(a.output,compare_reports(json.loads(Path(a.reference).read_text(encoding='utf-8')),
