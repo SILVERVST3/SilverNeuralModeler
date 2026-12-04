@@ -21,6 +21,11 @@ $checkDir = Join-Path $env:RUNNER_TEMP "SilverHostInstalledCheck"
 if ($LASTEXITCODE -ne 0) { throw 'Installed host capture failed' }
 $analysis = Get-Content (Join-Path $checkDir 'analysis/analyzer_report.json') -Raw | ConvertFrom-Json
 if ($analysis.classification -ne 'linear_flat') { throw 'Installed host analysis mismatch' }
+$fitDir = Join-Path $env:RUNNER_TEMP 'SilverHostInstalledFIR'
+& $exe --worker fir_fit $checkDir $fitDir --alignment-confirmed
+if ($LASTEXITCODE -ne 0) { throw 'Installed FIR fit failed' }
+if (-not (Test-Path (Join-Path $fitDir 'model.snm'))) { throw 'Unity FIR did not meet target' }
+Remove-Item -LiteralPath $fitDir -Recurse -Force
 $env:QT_QPA_PLATFORM = 'offscreen'
 & $exe --smoke-test
 if ($LASTEXITCODE -ne 0) { throw "Installed app smoke test failed" }
