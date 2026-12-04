@@ -161,7 +161,14 @@ class Window(QMainWindow):
         self.capture_button=QPushButton('CAPTURE LAB')
         self.capture_button.clicked.connect(self.open_capture)
         ll.insertWidget(ll.count()-1,self.capture_button)
-        self.controls=[data,settings,self.capture_button]
+        self.host_button=QPushButton('VST3 HOST LAB')
+        self.host_button.clicked.connect(self.open_host)
+        ll.insertWidget(ll.count()-1,self.host_button)
+        self.controls=[data,settings,self.capture_button,self.host_button]
+
+    def open_host(self):
+        from host_gui import HostDialog
+        HostDialog(self).exec()
 
     def open_capture(self):
         from capture_gui import CaptureDialog
