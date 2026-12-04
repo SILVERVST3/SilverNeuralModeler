@@ -48,6 +48,18 @@ jobs:
         run: cmake -S player -B build-player -A x64
       - name: Build VST3
         run: cmake --build build-player --config Release --target SilverNeuralPlayer_VST3 --parallel 2
+      - name: Validate VST3 with pluginval (level 5)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.5/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval-bin
+          $exe = Get-ChildItem pluginval-bin -Recurse -Filter pluginval.exe | Select-Object -First 1
+          if (-not $exe) { throw "pluginval executable not found" }
+          $bundle = Get-ChildItem "build-player/SilverNeuralPlayer_artefacts/Release/VST3" -Filter "*.vst3" | Select-Object -First 1
+          if (-not $bundle) { throw "VST3 bundle not found" }
+          & $exe.FullName --strictness-level 5 --skip-gui-tests --validate $bundle.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload Windows VST3 bundle
         uses: actions/upload-artifact@v4
         with:
