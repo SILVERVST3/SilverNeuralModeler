@@ -28,6 +28,7 @@ jobs:
           $bundle = Get-ChildItem 'build-host/SilverNeuralPlayer_artefacts/Release/VST3' -Filter '*.vst3' | Select-Object -First 1
           if (-not $bundle) { throw 'Test VST3 not found' }
           python host/test_host.py $exe.FullName $bundle.FullName host-smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish host EXE
         uses: actions/upload-artifact@v4
         with:
