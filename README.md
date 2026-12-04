@@ -39,3 +39,6 @@ Consulte [ETAPA2.md](ETAPA2.md) para instalação, treinamento com WAV, checkpoi
 
 ## Etapa 3 — interface Silver (prévia)
 Veja [ETAPA3.md](ETAPA3.md). Execute instalar_gui.bat e SilverNeuralModeler.bat após instalar o ambiente Python. A engine roda em subprocesso e salva checkpoints por época.
+
+## Etapa 4 — Capture Lab (prévia)
+Veja [ETAPA4.md](ETAPA4.md) para gerar sinais de treinamento/medição, caracterizar ganho e THD, renderizar um modelo offline e comparar relatórios. Captura física continua manual via DAW.
