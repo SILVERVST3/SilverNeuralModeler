@@ -1,0 +1,25 @@
+"""Integration smoke test using the suite's own Player without a neural model."""
+import json
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import numpy as np
+import soundfile as sf
+from host_capture import capture
+
+def main():
+    exe,bundle,folder=map(Path,sys.argv[1:])
+    summary=capture(exe,bundle,folder,seconds=10,authorized=True)
+    for name in ('measurement','training'):
+        dry,sr=sf.read(folder/(name+'.wav'),dtype='float32')
+        wet,sr2=sf.read(folder/(name+'_wet.wav'),dtype='float32')
+        assert sr==sr2==48000 and len(wet)==len(dry)+48000
+        assert np.max(np.abs(wet[:len(dry)]-dry))<1e-6
+        assert np.max(np.abs(wet[len(dry):]))<1e-6
+    report=json.loads((folder/'measurement_report.json').read_text())
+    assert len(report['rows'])==27
+    assert max(abs(r['gain_db']) for r in report['rows'])<.001
+    assert summary['declared_latency_samples']=={'measurement':0,'training':0}
+    print('Host integration smoke test passed: native VST3 unity, WAV capture, 27 measurements')
+
+if __name__=='__main__':main()
