@@ -6,6 +6,7 @@
 #include <cstring>
 #include <cstddef>
 #include <limits>
+#include "engine/Simd.h"
 
 namespace silver {
 constexpr std::size_t maxWeights=1409, maxBytes=20+4*maxWeights;
@@ -37,6 +38,8 @@ inline bool decode(const void* bytes,std::size_t size,Model& out) noexcept {
 // TCN caches first convolution outputs; initialize negative-time features
 // with tanh(bias) to match PyTorch's zero-padded raw input.
 struct Channel {
+    // Construct/configure outside the real-time callback.
+    Dot dot=selectDot();
     std::array<float,9> input{};
     std::array<std::array<float,16>,5> first{};
     void reset(const Model& m) noexcept {
@@ -68,11 +71,13 @@ struct Channel {
             for(int k=0;k<5;++k) v+=w[j*5+k]*input[4+k];
             first[4][j]=std::tanh(v);
         }
+        std::array<float,80> features;
+        for(int c=0;c<16;++c)
+            for(int k=0;k<5;++k) features[c*5+k]=first[k][c];
         float out=w[1408];
         for(int j=0;j<16;++j) {
             float v=w[1376+j];
-            for(int c=0;c<16;++c)
-                for(int k=0;k<5;++k) v+=w[96+(j*16+c)*5+k]*first[k][c];
+            v+=dot(w+96+j*80,features.data(),features.size());
             out+=w[1392+j]*std::tanh(v);
         }
         return out;
