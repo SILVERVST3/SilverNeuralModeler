@@ -1,0 +1,18 @@
+name: Generated VST3 Windows
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -A x64
+      - run: cmake --build build --config Release --target embedded_test SilverGenerated_VST3 --parallel 2
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Silver-Generated-VST3-Windows-x64
+          path: build/SilverGenerated_artefacts/Release/VST3/
+          if-no-files-found: error
