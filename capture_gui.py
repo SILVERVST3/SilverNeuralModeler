@@ -78,7 +78,7 @@ class CapturePlot(QWidget):
 class CaptureDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Neural Capture | v1.0.0 preview')
+        self.setWindowTitle('Silver Neural Capture | v1.0.1 preview')
         self.resize(830,690)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
