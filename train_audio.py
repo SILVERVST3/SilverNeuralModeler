@@ -160,7 +160,12 @@ def train(args):
         if args.epochs <= epoch0:
             raise ValueError('--epochs must exceed the completed epoch count.')
         print(f'Backend={backend}; delay={pair.delay}; frames={pair.frames}; validation={baseline}',flush=True)
+        for row in history:
+            print(json.dumps(row),flush=True)
         for epoch in range(epoch0+1,args.epochs+1):
+            if getattr(args,'stop_file',None) and Path(args.stop_file).exists():
+                print('STOPPED_AT_CHECKPOINT',flush=True)
+                return None
             rng = np.random.default_rng(args.seed+epoch)
             model.train()
             losses = []
@@ -180,6 +185,9 @@ def train(args):
             save_atomic(dict(config=config,weights=weights,optimizer=cpu_tree(opt.state_dict()),
                              epoch=epoch,history=history,baseline=baseline,best_esr=best),checkpoint)
             print(json.dumps(row),flush=True)
+            if getattr(args,'stop_file',None) and Path(args.stop_file).exists():
+                print('STOPPED_AT_CHECKPOINT',flush=True)
+                return None
         best_state = load_checkpoint(best_path)
         model.load_state_dict(best_state['weights'])
         render(model,pair,val_start,pair.frames,device,out/'validation_model.wav')
@@ -211,6 +219,7 @@ def main():
     p.add_argument('--delay',type=int)
     p.add_argument('--max-delay',type=int,default=4800)
     p.add_argument('--resume',action='store_true')
+    p.add_argument('--stop-file',help='Stop between epochs when this file exists.')
     train(p.parse_args())
 
 
