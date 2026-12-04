@@ -62,3 +62,14 @@ for n,rate in [(2,48000),(3,96000),(4,192000)]:
     c=torch.rand(1,len(x),n)
     with torch.no_grad():y=m(torch.nn.functional.pad(x,(8,0))[None],c)[0]
     np.savetxt(out/(stem+'.txt'),torch.cat((x[:,None],y[:,None],c[0]),1).numpy(),fmt='%.9g')
+
+from advanced_dynamics import AdvancedDynamics
+for kind in ('multi_lstm8','multi_gru8'):
+    for n in (2,3,4):
+        m=AdvancedDynamics(kind,n).eval();stem=f'{kind}_{n}'
+        ck=out/(stem+'.pt')
+        torch.save(dict(config=dict(model=kind,sample_rate=48000,context=0,hidden=8,controls=[f'P{i+1}' for i in range(n)]),weights=m.state_dict()),ck)
+        export_model(ck,out/(stem+'.snm'))
+        c=torch.rand(1,len(x),n)
+        with torch.no_grad():y,_=m(x[None],c)
+        np.savetxt(out/(stem+'.txt'),torch.cat((x[:,None],y[0,:,None],c[0]),1).numpy(),fmt='%.9g')

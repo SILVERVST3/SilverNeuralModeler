@@ -115,7 +115,7 @@ struct RateChannel {
         if(!cfg.valid)return {x,x};
         const auto n=hostIndex++;
         raw.put(n,x);driven.put(n,x*gain);control.put(n,drive);
-        if(m.arch==6)for(unsigned k=0;k<m.controlCount&&k<4;++k)multiControls[k].put(n,values[k]);
+        if(m.controlCount>0)for(unsigned k=0;k<m.controlCount&&k<4;++k)multiControls[k].put(n,values[k]);
         if(cfg.rate==cfg.modelRate) {
             const float y=engine.process(x*gain,m,drive,values);
             neural.put(n,std::isfinite(y)?y:0.f);
@@ -129,7 +129,7 @@ struct RateChannel {
             const float d=control.get(i)*(1-f)+control.get(i+1)*f;
             const float v=driven.interpolate(pos,cfg.up,cfg.in);
             Controls c=defaultControls;
-            if(m.arch==6)for(unsigned k=0;k<m.controlCount&&k<4;++k)
+            if(m.controlCount>0)for(unsigned k=0;k<m.controlCount&&k<4;++k)
                 c[k]=multiControls[k].get(i)*(1-f)+multiControls[k].get(i+1)*f;
             float y=engine.process(v,m,d,c);
             if(!std::isfinite(y))y=0;

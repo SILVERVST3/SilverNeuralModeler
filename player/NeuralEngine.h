@@ -53,9 +53,11 @@ inline bool decode(const void* bytes,std::size_t size,Model& out) noexcept {
     std::size_t offset=20;
     if(multi) {
         constexpr std::size_t header=24+4*257;
-        if(size<header||arch!=6)return false;
+        if(size<header||(arch!=6&&arch!=7&&arch!=8))return false;
         const auto n=u32(p+20);
-        if(n<2||n>4||count!=353+32*n||size!=header+4*count)return false;
+        if(n<2||n>4)return false;
+        const auto expected=arch==6?353+32*n:arch==7?393+32*n:297+24*n;
+        if(count!=expected||size!=header+4*count||(arch!=6&&rate!=48000))return false;
         candidate.controlCount=n;offset=header;
         for(unsigned j=0;j<4;++j) {
             const auto* label=p+24+j*257;
@@ -101,18 +103,30 @@ struct Channel {
                 for(int j=0;j<16;++j) frame[j]=std::tanh(m.weights[80+j]);
         }
     }
-    float recurrent(float x,const Model& m) noexcept {
+    float recurrent(float x,const Model& m,const Controls& controls=defaultControls) noexcept {
         // PyTorch gate order LSTM i,f,g,o; GRU r,z,n (reset-after).
-        const int n=m.arch==4?32:24;
+        const bool conditioned=m.arch==7||m.arch==8;
+        const bool lstm=m.arch==4||m.arch==7;
+        if(conditioned&&(m.controlCount<2||m.controlCount>4))return 0.f;
+        const int n=lstm?32:24;
+        const int stride=conditioned?2+int(m.controlCount):1;
+        const int hh=n*stride,bi=hh+8*n,bh=bi+n,head=bh+n;
         const auto* w=m.weights.data();
+        std::array<float,6> features{};
+        features[0]=x;
+        if(conditioned) {
+            features[1]=std::abs(x);
+            for(unsigned k=0;k<m.controlCount;++k)
+                features[2+k]=std::isfinite(controls[k])?std::clamp(controls[k],0.f,1.f):.5f;
+        }
         std::array<float,32> a{},b{};
         for(int j=0;j<n;++j) {
-            a[j]=w[j]*x+w[9*n+j];
-            b[j]=dot(w+n+j*8,hidden.data(),8)+w[10*n+j];
+            a[j]=(conditioned?dot(w+j*stride,features.data(),stride):w[j]*x)+w[bi+j];
+            b[j]=dot(w+hh+j*8,hidden.data(),8)+w[bh+j];
         }
         std::array<float,8> next{};
         for(int j=0;j<8;++j) {
-            if(m.arch==4) {
+            if(lstm) {
                 const float i=sigmoid(a[j]+b[j]), f=sigmoid(a[j+8]+b[j+8]);
                 const float g=std::tanh(a[j+16]+b[j+16]), o=sigmoid(a[j+24]+b[j+24]);
                 cell[j]=f*cell[j]+i*g;
@@ -127,13 +141,14 @@ struct Channel {
             }
         }
         hidden=next;
-        float y=dot(w+11*n,hidden.data(),8)+w[11*n+8];
+        float y=dot(w+head,hidden.data(),8)+w[head+8];
+        if(conditioned)y=x*(2.f*sigmoid(y));
         return std::isfinite(y)?y:0.f;
     }
     float process(float x,const Model& m,float drive=.5f,const Controls& controls=defaultControls) noexcept {
         if(!std::isfinite(x)) x=0.f;
         if(m.arch==0) return x;
-        if(m.arch==4||m.arch==5)return recurrent(x,m);
+        if(m.arch==4||m.arch==5||m.arch==7||m.arch==8)return recurrent(x,m,controls);
         for(int i=0;i<8;++i) input[i]=input[i+1];
         input[8]=x;
         const auto* w=m.weights.data();
