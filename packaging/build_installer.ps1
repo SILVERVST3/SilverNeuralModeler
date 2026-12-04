@@ -9,7 +9,7 @@ python -m pip install -r requirements-gui.txt -r packaging/requirements-build.tx
 Check-Exit
 python -m pip check
 Check-Exit
-python -m PyInstaller --noconfirm --clean --onedir --console --name SilverNeuralModeler suite.py
+python -m PyInstaller --noconfirm --clean --onedir --console --name SilverNeuralModeler --add-data "player:player" --add-data "project_template:project_template" suite.py
 Check-Exit
 $exe = (Resolve-Path "dist/SilverNeuralModeler/SilverNeuralModeler.exe").Path
 $env:QT_QPA_PLATFORM = 'offscreen'
@@ -31,6 +31,9 @@ if (-not (Test-Path "frozen-check/auto-train/auto_train_report.json")) { throw "
 & $exe --worker auto_refine "frozen-check/captures" "frozen-check/refinement" --epochs 1 --steps 2 --batch 2 --length 256 --threads 2 --rounds 2 --alignment-confirmed
 Check-Exit
 if (-not (Test-Path "frozen-check/refinement/refinement_report.json")) { throw "Refinement report missing" }
+& $exe --worker project_generator "frozen-check/refinement" "frozen-check/generated" --name "Silver CI Generated" --code Gci1 --authorized --experimental
+Check-Exit
+if (-not (Test-Path "frozen-check/generated/EmbeddedModel.h")) { throw "Generated model header missing" }
 & $exe --worker demo_dynamics "frozen-check/dynamics" --seconds 2
 Check-Exit
 & $exe --worker train_dynamics "frozen-check/dynamics/train_dry.wav" "frozen-check/dynamics/train_wet.wav" "frozen-check/dynamics/validation_dry.wav" "frozen-check/dynamics/validation_wet.wav" --output "frozen-check/recurrent" --epochs 1 --steps 2 --batch 2 --length 256 --warmup 512 --threads 2 --delay 0 --val-delay 0
