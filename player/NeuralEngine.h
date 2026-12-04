@@ -23,7 +23,7 @@ inline bool decode(const void* bytes,std::size_t size,Model& out) noexcept {
     const auto* p=static_cast<const uint8_t*>(bytes);
     if (std::memcmp(p,"SILVERN1",8)!=0 || u32(p+12)!=48000) return false;
     const auto arch=u32(p+8), count=u32(p+16);
-    if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)) || size!=20+4*count) return false;
+    if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)||(arch==4 && count==361)||(arch==5 && count==273)) || size!=20+4*count) return false;
     Model candidate; candidate.arch=arch;
     for (uint32_t i=0;i<count;++i) {
         auto bits=u32(p+20+4*i);
@@ -41,18 +41,52 @@ struct Channel {
     // Construct/configure outside the real-time callback.
     Dot dot=selectDot();
     std::array<float,9> input{};
+    std::array<float,8> hidden{},cell{};
+    static float sigmoid(float x) noexcept {
+        return 1.f/(1.f+std::exp(-std::clamp(x,-80.f,80.f)));
+    }
     std::array<std::array<float,16>,5> first{};
     void reset(const Model& m) noexcept {
-        input.fill(0.f);
+        input.fill(0.f);hidden.fill(0.f);cell.fill(0.f);
         for(auto& frame:first) {
             frame.fill(0.f);
             if(m.arch==2)
                 for(int j=0;j<16;++j) frame[j]=std::tanh(m.weights[80+j]);
         }
     }
+    float recurrent(float x,const Model& m) noexcept {
+        // PyTorch gate order LSTM i,f,g,o; GRU r,z,n (reset-after).
+        const int n=m.arch==4?32:24;
+        const auto* w=m.weights.data();
+        std::array<float,32> a{},b{};
+        for(int j=0;j<n;++j) {
+            a[j]=w[j]*x+w[9*n+j];
+            b[j]=dot(w+n+j*8,hidden.data(),8)+w[10*n+j];
+        }
+        std::array<float,8> next{};
+        for(int j=0;j<8;++j) {
+            if(m.arch==4) {
+                const float i=sigmoid(a[j]+b[j]), f=sigmoid(a[j+8]+b[j+8]);
+                const float g=std::tanh(a[j+16]+b[j+16]), o=sigmoid(a[j+24]+b[j+24]);
+                cell[j]=f*cell[j]+i*g;
+                next[j]=o*std::tanh(cell[j]);
+            } else {
+                const float r=sigmoid(a[j]+b[j]), z=sigmoid(a[j+8]+b[j+8]);
+                const float candidate=std::tanh(a[j+16]+r*b[j+16]);
+                next[j]=(1-z)*candidate+z*hidden[j];
+            }
+            if(!std::isfinite(next[j])||!std::isfinite(cell[j])) {
+                hidden.fill(0.f);cell.fill(0.f);return 0.f;
+            }
+        }
+        hidden=next;
+        float y=dot(w+11*n,hidden.data(),8)+w[11*n+8];
+        return std::isfinite(y)?y:0.f;
+    }
     float process(float x,const Model& m,float drive=.5f) noexcept {
         if(!std::isfinite(x)) x=0.f;
         if(m.arch==0) return x;
+        if(m.arch==4||m.arch==5)return recurrent(x,m);
         for(int i=0;i<8;++i) input[i]=input[i+1];
         input[8]=x;
         const auto* w=m.weights.data();
