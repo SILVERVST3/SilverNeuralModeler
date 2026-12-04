@@ -204,12 +204,16 @@ def render_model(model_path, dry, output, threads=6, block=4096, drive=.5):
     torch.set_num_threads(threads)
     checkpoint=load_checkpoint(model_path)
     config=checkpoint['config']
-    if config['sample_rate']!=RATE or config['context']!=8:
+    recurrent=config['model'] in ('lstm8','gru8')
+    if config['sample_rate']!=RATE or config['context']!=(0 if recurrent else 8) or (recurrent and config.get('hidden')!=8):
         raise ValueError('Unsupported model configuration.')
     if not math.isfinite(drive) or not 0<=drive<=1:
         raise ValueError('Drive must be between 0 and 1.')
     parametric=config['model']=='drive_mlp'
-    if parametric:
+    if recurrent:
+        from dynamic_model import Dynamics
+        model=Dynamics(config['model'])
+    elif parametric:
         from parametric_model import DriveMLP
         if config.get('control')!='drive':raise ValueError('Invalid control metadata.')
         model=DriveMLP()
@@ -225,16 +229,21 @@ def render_model(model_path, dry, output, threads=6, block=4096, drive=.5):
         try:
             with sf.SoundFile(str(temp),mode='w',samplerate=RATE,channels=1,format='WAV',subtype='FLOAT') as dst, torch.no_grad():
                 history=np.zeros(8,dtype='float32')
+                state=None
                 while True:
                     x=src.read(block,dtype='float32')
                     if not len(x): break
-                    z=np.concatenate([history,x])
-                    samples=torch.from_numpy(z[None])
-                    p=(model(samples,torch.tensor([[drive]],dtype=torch.float32)) if parametric else model(samples)).numpy()[0]
+                    if recurrent:
+                        pred,state=model(torch.from_numpy(x[None]),state)
+                        p=pred.numpy()[0]
+                    else:
+                        z=np.concatenate([history,x])
+                        samples=torch.from_numpy(z[None])
+                        p=(model(samples,torch.tensor([[drive]],dtype=torch.float32)) if parametric else model(samples)).numpy()[0]
+                        history=z[-8:].copy()
                     if not np.isfinite(p).all():
                         raise ValueError('Nonfinite model output.')
                     dst.write(p)
-                    history=z[-8:].copy()
             temp.replace(out)
         finally:
             temp.unlink(missing_ok=True)
