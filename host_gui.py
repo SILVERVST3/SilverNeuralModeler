@@ -1,4 +1,5 @@
 """GUI for the native, isolated offline VST3 capture host."""
+import argparse
 import json
 import math
 import tempfile
@@ -274,7 +275,7 @@ class HostDialog(QDialog):
             program,args=worker_command(args)
             self.last_folder=dest;self.open.setEnabled(False)
             self.launch('validation',program,args)
-        except (OSError,ValueError,TypeError,RuntimeError) as e:self.status.setText(str(e))
+        except (OSError,ValueError,TypeError,RuntimeError,argparse.ArgumentTypeError) as e:self.status.setText(str(e))
 
     def change_plot(self,index):
         self.plot.kind='response' if index==0 else 'level';self.plot.update()
