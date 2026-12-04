@@ -33,3 +33,26 @@ def test_gui_progress_and_pause(tmp_path):
     app.processEvents()
     w.chart.grab()
     w.close()
+
+def test_capture_dialog(tmp_path):
+    import json
+    from capture_gui import CaptureDialog
+    app=QApplication.instance() or QApplication([])
+    w=CaptureDialog()
+    for i in range(4):
+        w.mode.setCurrentIndex(i)
+        assert w.edits
+    report=tmp_path/'report.json'
+    report.write_text(json.dumps({'rows':[
+        {'kind':'response','frequency_hz':20,'level_dbfs_peak':-24,'gain_db':-1},
+        {'kind':'response','frequency_hz':20000,'level_dbfs_peak':-24,'gain_db':0},
+        {'kind':'level','frequency_hz':1000,'level_dbfs_peak':-42,'gain_db':3}
+    ]}),encoding='utf-8')
+    w.load_report(report)
+    assert len(w.plot.rows)==3
+    w.show()
+    app.processEvents()
+    w.plot.grab()
+    w.curve.setCurrentIndex(1)
+    w.plot.grab()
+    w.close()
