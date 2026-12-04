@@ -42,3 +42,6 @@ Veja [ETAPA3.md](ETAPA3.md). Execute instalar_gui.bat e SilverNeuralModeler.bat 
 
 ## Etapa 4 — Capture Lab (prévia)
 Veja [ETAPA4.md](ETAPA4.md) para gerar sinais de treinamento/medição, caracterizar ganho e THD, renderizar um modelo offline e comparar relatórios. Captura física continua manual via DAW.
+
+## Etapa 5 — Silver Neural Player VST3 (prévia)
+Veja [ETAPA5.md](ETAPA5.md). Exporte best.pt para .snm via Capture Lab; compile o Player em C++/JUCE ou baixe o artefato Windows do workflow após sucesso. O plugin suporta sessões de 48 kHz, mono e estéreo. Testes de paridade e build configurados; validação DAW pendente.
