@@ -1,0 +1,23 @@
+"""Generate independent PyTorch predictions for C++ parity checks."""
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+import torch
+import numpy as np
+from benchmark import MODELS
+from export_model import export_model
+
+out=Path(sys.argv[1])
+out.mkdir(parents=True,exist_ok=True)
+torch.manual_seed(42)
+torch.set_num_threads(2)
+x=torch.randn(8192)*.3
+x[:16]=0
+for name,cls in MODELS.items():
+    m=cls().eval()
+    checkpoint=out/(name+'.pt')
+    torch.save(dict(config=dict(model=name,sample_rate=48000,context=8),weights=m.state_dict()),checkpoint)
+    export_model(checkpoint,out/(name+'.snm'))
+    with torch.no_grad():
+        y=m(torch.nn.functional.pad(x,(8,0))[None])[0]
+    np.savetxt(out/(name+'.txt'),torch.stack((x,y),1).numpy(),fmt='%.9g')
