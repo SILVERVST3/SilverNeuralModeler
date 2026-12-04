@@ -14,7 +14,7 @@ from capture_gui import CapturePlot
 class HostDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.5')
+        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.6')
         self.resize(950,720)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -48,7 +48,9 @@ class HostDialog(QDialog):
         self.analyze.setChecked(True);form.addRow(self.analyze)
         self.sweep_control=QComboBox();form.addRow('Controle contínuo para captura paramétrica',self.sweep_control)
         self.train_epochs=QSpinBox();self.train_epochs.setRange(1,200);self.train_epochs.setValue(20)
-        form.addRow('Épocas por candidato neural',self.train_epochs)
+        form.addRow('Épocas iniciais por candidato',self.train_epochs)
+        self.refine_rounds=QSpinBox();self.refine_rounds.setRange(1,3);self.refine_rounds.setValue(3)
+        form.addRow('Ciclos máximos de refinamento',self.refine_rounds)
         self.inspect.clicked.connect(self.inspect_plugin)
         self.read_params.clicked.connect(self.inspect_parameters)
         self.bundle.textChanged.connect(self.invalidate)
@@ -70,7 +72,7 @@ class HostDialog(QDialog):
         layout.addWidget(self.curve);self.plot=CapturePlot();layout.addWidget(self.plot,1)
         self.curve.currentIndexChanged.connect(self.change_plot)
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(1000);layout.addWidget(self.log,1)
-        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button,self.train_epochs,self.auto_train_button]
+        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button,self.train_epochs,self.refine_rounds,self.auto_train_button]
         self.buttons=[]
 
     def add_path(self,form,label,edit,kind):
@@ -209,8 +211,8 @@ class HostDialog(QDialog):
         if answer!=QMessageBox.StandardButton.Yes:return
         import uuid
         dest=folder/('auto-train-'+uuid.uuid4().hex[:8])
-        program,args=worker_command([str(ROOT/'auto_train.py'),str(folder),str(dest),
-                                     '--epochs',str(self.train_epochs.value()),'--alignment-confirmed'])
+        program,args=worker_command([str(ROOT/'auto_refine.py'),str(folder),str(dest),
+                                     '--epochs',str(self.train_epochs.value()),'--rounds',str(self.refine_rounds.value()),'--alignment-confirmed'])
         self.last_folder=dest;self.open.setEnabled(False)
         self.launch('training',program,args)
 
@@ -252,9 +254,9 @@ class HostDialog(QDialog):
                 self.load_parameters(report['parameters']);self.inspected_class=self.classes.currentData()
                 message=f'{len(self.parameters)} parâmetros. Marque somente os que deseja alterar.'
             elif op=='training':
-                r=json.loads((self.last_folder/'auto_train_report.json').read_text(encoding='utf-8'))
+                r=json.loads((self.last_folder/'refinement_report.json').read_text(encoding='utf-8'))
                 status='meta atingida' if r['quality_target_met'] else 'meta NÃO atingida; candidato experimental'
-                message=f"Auto Trainer: {r['selected']['model']} | ESR {r['worst_validation_esr']:.5g} | {status} | {r['exported_model']}"
+                message=f"Auto Refinement: {r['selected_model']} | ciclo {r['selected_round']} | ESR {r['worst_validation_esr']:.5g} | {status} | {r['exported_model']}"
             elif op=='sweep':
                 report=json.loads((self.last_folder/'sweep_report.json').read_text(encoding='utf-8'))
                 message=f"Captura paramétrica: {report['training_count']} posições de treino, {report['validation_count']} de validação. Manifesto captures.json. Alertas de alinhamento: {report['alignment_warnings']}. Verifique antes de treinar no Capture Lab."
