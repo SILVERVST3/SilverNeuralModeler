@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "RateAdapter.h"
+#include "LevelMatch.h"
 #include <atomic>
 #include <mutex>
 #include <memory>
@@ -20,6 +21,7 @@ public:
         p.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bypass",1},"Bypass",false));
         p.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"dc",1},"DC Block",false));
         p.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"clip",1},"Wet Safety Clip",false));
+        p.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"autoLevel",1},"Auto Level",false));
         return p;
     }
     Player():AudioProcessor(BusesProperties().withInput("Input",juce::AudioChannelSet::stereo(),true)
@@ -27,6 +29,7 @@ public:
         inParam=params.getRawParameterValue("input");outParam=params.getRawParameterValue("output");
         mixParam=params.getRawParameterValue("mix");bypassParam=params.getRawParameterValue("bypass");driveParam=params.getRawParameterValue("drive");
         dcParam=params.getRawParameterValue("dc");clipParam=params.getRawParameterValue("clip");
+        autoLevelParam=params.getRawParameterValue("autoLevel");
     }
     const juce::String getName() const override { return "Silver Neural Player"; }
     bool acceptsMidi() const override {return false;}
@@ -56,6 +59,10 @@ public:
         mix.setCurrentAndTargetValue(mixParam->load()*.01f);
         drive.setCurrentAndTargetValue(driveParam->load()*.01f);
         dcMix.setCurrentAndTargetValue(dcParam->load()>.5f?1.f:0.f);
+        levelMatcher.prepare(rate);
+        autoMix.reset(rate,.05);
+        autoMix.setCurrentAndTargetValue(autoLevelParam->load()>.5f?1.f:0.f);
+        appliedLevel.store(1.f);
         setLatencySamples(rateConfig.latency);
     }
     void releaseResources() override {}
@@ -116,7 +123,7 @@ public:
                 }
             }
         }
-        for(const auto* id:{"dc","clip"}) {
+        for(const auto* id:{"dc","clip","autoLevel"}) {
             bool found=false;
             for(int i=0;i<state.getNumChildren();++i)
                 if(state.getChild(i).getProperty("id").toString()==id)found=true;
@@ -136,7 +143,7 @@ public:
         params.replaceState(state);
     }
     juce::AudioProcessorValueTreeState params;
-    std::atomic<float> inputPeak{0},outputPeak{0};
+    std::atomic<float> inputPeak{0},outputPeak{0},appliedLevel{1};
     std::atomic<bool> supported{false},parametric{false};
     std::atomic<int> hostRate{0};
 private:
@@ -159,7 +166,9 @@ private:
     std::atomic<float>* driveParam=nullptr;
     std::atomic<float>* dcParam=nullptr;
     std::atomic<float>* clipParam=nullptr;
-    juce::SmoothedValue<float> input,output,mix,drive,dcMix;
+    std::atomic<float>* autoLevelParam=nullptr;
+    silver::LevelMatch levelMatcher;
+    juce::SmoothedValue<float> input,output,mix,drive,dcMix,autoMix;
     static float gain(float db) noexcept {return juce::Decibels::decibelsToGain(db);}
     void run(juce::AudioBuffer<float>& b,bool hostBypass) noexcept {
         juce::ScopedNoDenormals noDenormals;
@@ -167,6 +176,7 @@ private:
             reader=middle.exchange(reader,std::memory_order_acq_rel)&mask;
             for(auto& c:channels)c.changeModel(slots[reader]);
             for(auto& dc:dcFilters)dc.reset();
+            levelMatcher.reset();
         }
         auto& model=slots[reader];
         const int count=juce::jmin(2,getTotalNumInputChannels(),b.getNumChannels());
@@ -178,26 +188,42 @@ private:
         drive.setTargetValue(driveParam->load()*.01f);
         dcMix.setTargetValue(dcParam->load()>.5f?1.f:0.f);
         const bool clip=clipParam->load()>.5f;
-        float pi=0.f,po=0.f;
+        autoMix.setTargetValue(autoLevelParam->load()>.5f?1.f:0.f);
+        float pi=0.f,po=0.f,lastGain=1.f;
         for(int n=0;n<b.getNumSamples();++n) {
             const float ig=input.getNextValue(),og=output.getNextValue(),wet=mix.getNextValue(),d=drive.getNextValue(),dcAmount=dcMix.getNextValue();
+            std::array<float,2> dryFrames{},wetFrames{};
+            float dryPower=0.f,wetPower=0.f;
             for(int c=0;c<count;++c) {
-                auto* p=b.getWritePointer(c);float x=p[n];
+                float x=b.getSample(c,n);
                 if(!std::isfinite(x))x=0.f;
                 auto frame=channels[c].process(x,ig,d,model,rateConfig);
-                float y=frame.dry;
+                dryFrames[c]=frame.dry;
                 if(active) {
-                    float v=frame.wet;
-                    if(!std::isfinite(v))v=0.f;
+                    float v=std::isfinite(frame.wet)?frame.wet:0.f;
                     const float filtered=dcFilters[c].process(v);
-                    v=(v+(filtered-v)*dcAmount)*og;
-                    if(clip)v=std::clamp(v,-1.f,1.f);
-                    if(std::isfinite(v)&&!hostBypass)y=frame.dry+(v-frame.dry)*wet;
-                    if(!std::isfinite(y))y=frame.dry;
+                    v=v+(filtered-v)*dcAmount;
+                    wetFrames[c]=std::isfinite(v)?v:0.f;
+                    const float dp=std::clamp(frame.dry,-32.f,32.f);
+                    const float wp=std::clamp(wetFrames[c],-32.f,32.f);
+                    dryPower+=dp*dp;wetPower+=wp*wp;
                 }
-                p[n]=y;pi=std::max(pi,std::abs(x));po=std::max(po,std::abs(y));
+                pi=std::max(pi,std::abs(x));
+            }
+            const float amount=autoMix.getNextValue();
+            lastGain=active&&count>0?1.f+(levelMatcher.process(dryPower/count,wetPower/count)-1.f)*amount:1.f;
+            for(int c=0;c<count;++c) {
+                float y=dryFrames[c];
+                if(active&&!hostBypass) {
+                    float v=wetFrames[c]*lastGain*og;
+                    if(clip)v=std::clamp(v,-1.f,1.f);
+                    if(std::isfinite(v))y=dryFrames[c]+(v-dryFrames[c])*wet;
+                    if(!std::isfinite(y))y=dryFrames[c];
+                }
+                b.setSample(c,n,y);po=std::max(po,std::abs(y));
             }
         }
+        appliedLevel.store(lastGain,std::memory_order_relaxed);
         inputPeak.store(pi,std::memory_order_relaxed);outputPeak.store(po,std::memory_order_relaxed);
     }
 };
@@ -227,6 +253,8 @@ public:
         bypassAttach=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.params,"bypass",bypass);
         dcToggle.setButtonText("DC Block");clipToggle.setButtonText("Wet Safety Clip");
         addAndMakeVisible(dcToggle);addAndMakeVisible(clipToggle);
+        autoToggle.setButtonText("Auto Level");addAndMakeVisible(autoToggle);
+        autoAttach=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.params,"autoLevel",autoToggle);
         dcAttach=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.params,"dc",dcToggle);
         clipAttach=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.params,"clip",clipToggle);
         loadButton.setButtonText("LOAD MODEL (.snm)");addAndMakeVisible(loadButton);
@@ -285,7 +313,7 @@ public:
         title.setBounds(r.removeFromTop(32));status.setBounds(r.removeFromTop(25));
         auto bar=r.removeFromTop(35);loadButton.setBounds(bar.removeFromLeft(225));bypass.setBounds(bar.removeFromRight(100));
         auto lib=r.removeFromTop(35);libraryButton.setBounds(lib.removeFromLeft(100));lib.removeFromLeft(8);library.setBounds(lib);
-        auto protection=r.removeFromTop(28);dcToggle.setBounds(protection.removeFromLeft(125));clipToggle.setBounds(protection.removeFromLeft(180));
+        auto protection=r.removeFromTop(28);dcToggle.setBounds(protection.removeFromLeft(125));clipToggle.setBounds(protection.removeFromLeft(180));autoToggle.setBounds(protection.removeFromLeft(140));
         auto labels=r.removeFromTop(25);int w=labels.getWidth()/4;
         inputLabel.setBounds(labels.removeFromLeft(w));outputLabel.setBounds(labels.removeFromLeft(w));mixLabel.setBounds(labels.removeFromLeft(w));driveLabel.setBounds(labels);
         meters.setBounds(r.removeFromBottom(32));w=r.getWidth()/4;
@@ -296,18 +324,18 @@ private:
         status.setText(processor.name()+(processor.supported.load()?(" | "+juce::String(processor.hostRate.load()/1000.0,1)+" kHz / model 48 kHz"):" | DRY ONLY — unsupported sample rate"),juce::dontSendNotification);
         drive.setEnabled(processor.parametric.load());
         auto db=[](float x){return juce::String(juce::Decibels::gainToDecibels(x,-100.f),1);};
-        meters.setText("IN "+db(processor.inputPeak.load())+" dBFS       OUT "+db(processor.outputPeak.load())+" dBFS",juce::dontSendNotification);
+        meters.setText("IN "+db(processor.inputPeak.load())+" dBFS       OUT "+db(processor.outputPeak.load())+" dBFS       LEVEL "+db(processor.appliedLevel.load())+" dB",juce::dontSendNotification);
     }
     using Attachment=juce::AudioProcessorValueTreeState::SliderAttachment;
     Player& processor;
     juce::Label title,status,meters,inputLabel,outputLabel,mixLabel,driveLabel;
     juce::Slider input,output,mix,drive;
-    juce::ToggleButton bypass,dcToggle,clipToggle;
+    juce::ToggleButton bypass,dcToggle,clipToggle,autoToggle;
     juce::TextButton loadButton,libraryButton;
     juce::ComboBox library;
     juce::Array<juce::File> files;
     std::unique_ptr<Attachment> inputAttach,outputAttach,mixAttach,driveAttach;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttach,dcAttach,clipAttach;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttach,dcAttach,clipAttach,autoAttach;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 
