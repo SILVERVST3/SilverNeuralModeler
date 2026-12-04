@@ -15,13 +15,15 @@ public:
         gain("input","Input"); gain("output","Output");
         p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"mix",1},"Mix",
             juce::NormalisableRange<float>(0.f,100.f,.1f),100.f));
+        p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"drive",1},"Neural Drive",
+            juce::NormalisableRange<float>(0.f,100.f,.1f),50.f));
         p.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bypass",1},"Bypass",false));
         return p;
     }
     Player():AudioProcessor(BusesProperties().withInput("Input",juce::AudioChannelSet::stereo(),true)
         .withOutput("Output",juce::AudioChannelSet::stereo(),true)),params(*this,nullptr,"SILVER",layout()) {
         inParam=params.getRawParameterValue("input");outParam=params.getRawParameterValue("output");
-        mixParam=params.getRawParameterValue("mix");bypassParam=params.getRawParameterValue("bypass");
+        mixParam=params.getRawParameterValue("mix");bypassParam=params.getRawParameterValue("bypass");driveParam=params.getRawParameterValue("drive");
     }
     const juce::String getName() const override { return "Silver Neural Player"; }
     bool acceptsMidi() const override {return false;}
@@ -43,10 +45,11 @@ public:
     void prepareToPlay(double rate,int) override {
         supported.store(std::abs(rate-48000.)<.01);
         for(auto& c:channels)c.reset(slots[reader]);
-        input.reset(rate,.02);output.reset(rate,.02);mix.reset(rate,.02);
+        input.reset(rate,.02);output.reset(rate,.02);mix.reset(rate,.02);drive.reset(rate,.02);
         input.setCurrentAndTargetValue(gain(inParam->load()));
         output.setCurrentAndTargetValue(gain(outParam->load()));
         mix.setCurrentAndTargetValue(mixParam->load()*.01f);
+        drive.setCurrentAndTargetValue(driveParam->load()*.01f);
         setLatencySamples(0);
     }
     void releaseResources() override {}
@@ -60,7 +63,7 @@ public:
         std::lock_guard<std::mutex> guard(producer);
         slots[writer]=m;
         writer=middle.exchange(writer|dirty,std::memory_order_acq_rel)&mask;
-        stored=bytes;modelName=name;
+        stored=bytes;modelName=name;parametric.store(m.arch==3);
         return true;
     }
     bool load(const juce::File& file) {
@@ -91,11 +94,16 @@ public:
         if(encoded.length()>12000||(!encoded.isEmpty()&&!b.fromBase64Encoding(encoded)))return;
         if(!publish(b,state.getProperty("modelName","No model").toString()))return;
         state.removeProperty("modelBytes",nullptr);state.removeProperty("modelName",nullptr);
+        // Old session states do not have Drive; restore its default explicitly.
+        bool hasDrive=false;
+        for(int i=0;i<state.getNumChildren();++i)
+            if(state.getChild(i).getProperty("id").toString()=="drive")hasDrive=true;
+        if(!hasDrive)params.getParameter("drive")->setValueNotifyingHost(.5f);
         params.replaceState(state);
     }
     juce::AudioProcessorValueTreeState params;
     std::atomic<float> inputPeak{0},outputPeak{0};
-    std::atomic<bool> supported{false};
+    std::atomic<bool> supported{false},parametric{false};
 private:
     static_assert(std::atomic<int>::is_always_lock_free && std::atomic<float>::is_always_lock_free,
         "Player requires lock-free atomics");
@@ -111,7 +119,8 @@ private:
     std::atomic<float>* outParam=nullptr;
     std::atomic<float>* mixParam=nullptr;
     std::atomic<float>* bypassParam=nullptr;
-    juce::SmoothedValue<float> input,output,mix;
+    std::atomic<float>* driveParam=nullptr;
+    juce::SmoothedValue<float> input,output,mix,drive;
     static float gain(float db) noexcept {return juce::Decibels::decibelsToGain(db);}
     void run(juce::AudioBuffer<float>& b,bool hostBypass) noexcept {
         juce::ScopedNoDenormals noDenormals;
@@ -126,15 +135,16 @@ private:
         input.setTargetValue(gain(inParam->load()));
         output.setTargetValue(gain(outParam->load()));
         mix.setTargetValue((hostBypass||bypassParam->load()>.5f)?0.f:mixParam->load()*.01f);
+        drive.setTargetValue(driveParam->load()*.01f);
         float pi=0.f,po=0.f;
         for(int n=0;n<b.getNumSamples();++n) {
-            const float ig=input.getNextValue(),og=output.getNextValue(),wet=mix.getNextValue();
+            const float ig=input.getNextValue(),og=output.getNextValue(),wet=mix.getNextValue(),d=drive.getNextValue();
             for(int c=0;c<count;++c) {
                 auto* p=b.getWritePointer(c);float x=p[n];
                 if(!std::isfinite(x))x=0.f;
                 float y=x;
                 if(active) {
-                    float v=channels[c].process(x*ig,model)*og;
+                    float v=channels[c].process(x*ig,model,d)*og;
                     if(std::isfinite(v)&&!hostBypass)y=x+(v-x)*wet;
                     if(!std::isfinite(y))y=x;
                 }
@@ -148,19 +158,21 @@ private:
 class PlayerEditor final : public juce::AudioProcessorEditor,private juce::Timer {
 public:
     explicit PlayerEditor(Player& p):AudioProcessorEditor(p),processor(p) {
-        setSize(570,350);
+        setSize(650,350);
         title.setText("SILVER  /  NEURAL PLAYER",juce::dontSendNotification);
         title.setFont(juce::Font(23.f,juce::Font::bold));addAndMakeVisible(title);
         for(auto* l:{&status,&meters}) {l->setColour(juce::Label::textColourId,juce::Colour(0xffd0d8e1));addAndMakeVisible(l);}
-        for(auto* s:{&input,&output,&mix}) {
+        for(auto* s:{&input,&output,&mix,&drive}) {
             s->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
             s->setTextBoxStyle(juce::Slider::TextBoxBelow,false,80,22);
             s->setColour(juce::Slider::rotarySliderFillColourId,juce::Colour(0xff91c4b8));addAndMakeVisible(s);
         }
-        input.setTextValueSuffix(" dB");output.setTextValueSuffix(" dB");mix.setTextValueSuffix(" %");
-        for(auto* l:{&inputLabel,&outputLabel,&mixLabel}){l->setJustificationType(juce::Justification::centred);addAndMakeVisible(l);}
+        input.setTextValueSuffix(" dB");output.setTextValueSuffix(" dB");mix.setTextValueSuffix(" %");drive.setTextValueSuffix(" %");
+        for(auto* l:{&inputLabel,&outputLabel,&mixLabel,&driveLabel}){l->setJustificationType(juce::Justification::centred);addAndMakeVisible(l);}
         inputLabel.setText("INPUT",juce::dontSendNotification);outputLabel.setText("OUTPUT",juce::dontSendNotification);
         mixLabel.setText("MIX",juce::dontSendNotification);
+        driveLabel.setText("DRIVE",juce::dontSendNotification);
+        driveAttach=std::make_unique<Attachment>(p.params,"drive",drive);
         inputAttach=std::make_unique<Attachment>(p.params,"input",input);
         outputAttach=std::make_unique<Attachment>(p.params,"output",output);
         mixAttach=std::make_unique<Attachment>(p.params,"mix",mix);
@@ -176,7 +188,7 @@ public:
                     auto file=fc.getResult();
                     if(file.existsAsFile()&&!safe->processor.load(file))
                         juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,"Invalid model",
-                            "Only valid Silver MLP/TCN .snm files at 48 kHz are supported.");
+                            "Only valid Silver MLP/TCN/Drive .snm files at 48 kHz are supported.");
                 });
         };
         libraryButton.setButtonText("LIBRARY");
@@ -222,26 +234,27 @@ public:
         title.setBounds(r.removeFromTop(32));status.setBounds(r.removeFromTop(25));
         auto bar=r.removeFromTop(35);loadButton.setBounds(bar.removeFromLeft(225));bypass.setBounds(bar.removeFromRight(100));
         auto lib=r.removeFromTop(35);libraryButton.setBounds(lib.removeFromLeft(100));lib.removeFromLeft(8);library.setBounds(lib);
-        auto labels=r.removeFromTop(25);int w=labels.getWidth()/3;
-        inputLabel.setBounds(labels.removeFromLeft(w));outputLabel.setBounds(labels.removeFromLeft(w));mixLabel.setBounds(labels);
-        meters.setBounds(r.removeFromBottom(32));w=r.getWidth()/3;
-        input.setBounds(r.removeFromLeft(w));output.setBounds(r.removeFromLeft(w));mix.setBounds(r);
+        auto labels=r.removeFromTop(25);int w=labels.getWidth()/4;
+        inputLabel.setBounds(labels.removeFromLeft(w));outputLabel.setBounds(labels.removeFromLeft(w));mixLabel.setBounds(labels.removeFromLeft(w));driveLabel.setBounds(labels);
+        meters.setBounds(r.removeFromBottom(32));w=r.getWidth()/4;
+        input.setBounds(r.removeFromLeft(w));output.setBounds(r.removeFromLeft(w));mix.setBounds(r.removeFromLeft(w));drive.setBounds(r);
     }
 private:
     void timerCallback() override {
         status.setText(processor.name()+(processor.supported.load()?" | 48 kHz":" | DRY ONLY — requires 48 kHz"),juce::dontSendNotification);
+        drive.setEnabled(processor.parametric.load());
         auto db=[](float x){return juce::String(juce::Decibels::gainToDecibels(x,-100.f),1);};
         meters.setText("IN "+db(processor.inputPeak.load())+" dBFS       OUT "+db(processor.outputPeak.load())+" dBFS",juce::dontSendNotification);
     }
     using Attachment=juce::AudioProcessorValueTreeState::SliderAttachment;
     Player& processor;
-    juce::Label title,status,meters,inputLabel,outputLabel,mixLabel;
-    juce::Slider input,output,mix;
+    juce::Label title,status,meters,inputLabel,outputLabel,mixLabel,driveLabel;
+    juce::Slider input,output,mix,drive;
     juce::ToggleButton bypass;
     juce::TextButton loadButton,libraryButton;
     juce::ComboBox library;
     juce::Array<juce::File> files;
-    std::unique_ptr<Attachment> inputAttach,outputAttach,mixAttach;
+    std::unique_ptr<Attachment> inputAttach,outputAttach,mixAttach,driveAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttach;
     std::unique_ptr<juce::FileChooser> chooser;
 };
