@@ -7,14 +7,14 @@ from PySide6.QtCore import QProcess, QTimer, QUrl, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QWidget,QLineEdit,
     QPushButton,QComboBox,QCheckBox,QSpinBox,QDoubleSpinBox,QLabel,QFileDialog,
-    QPlainTextEdit,QTableWidget,QTableWidgetItem,QHeaderView,QMessageBox)
+    QPlainTextEdit,QTableWidget,QTableWidgetItem,QHeaderView,QMessageBox,QInputDialog)
 from runtime_paths import ROOT, DATA, worker_command
 from capture_gui import CapturePlot
 
 class HostDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.6')
+        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.7')
         self.resize(950,720)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -66,13 +66,14 @@ class HostDialog(QDialog):
         self.start=QPushButton('CAPTURAR E MEDIR');self.start.clicked.connect(self.start_capture);row.addWidget(self.start)
         self.sweep_button=QPushButton('CAPTURA PARAMÉTRICA');self.sweep_button.clicked.connect(self.start_sweep);row.addWidget(self.sweep_button)
         self.auto_train_button=QPushButton('AUTO TRAINER');self.auto_train_button.clicked.connect(self.start_training);row.addWidget(self.auto_train_button)
+        self.project_button=QPushButton('GERAR PROJETO VST3');self.project_button.clicked.connect(self.start_project);row.addWidget(self.project_button)
         self.open=QPushButton('Abrir pasta da captura');self.open.setEnabled(False);row.addWidget(self.open)
         self.open.clicked.connect(lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.last_folder))) if self.last_folder else None)
         self.curve=QComboBox();self.curve.addItems(['Resposta em frequência','Curva de ganho / nível'])
         layout.addWidget(self.curve);self.plot=CapturePlot();layout.addWidget(self.plot,1)
         self.curve.currentIndexChanged.connect(self.change_plot)
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(1000);layout.addWidget(self.log,1)
-        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button,self.train_epochs,self.refine_rounds,self.auto_train_button]
+        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button,self.train_epochs,self.refine_rounds,self.auto_train_button,self.project_button]
         self.buttons=[]
 
     def add_path(self,form,label,edit,kind):
@@ -216,6 +217,33 @@ class HostDialog(QDialog):
         self.last_folder=dest;self.open.setEnabled(False)
         self.launch('training',program,args)
 
+    def start_project(self):
+        if self.operation:return
+        folder=QFileDialog.getExistingDirectory(self,'Selecionar resultado do refinamento',str(self.last_folder or DATA))
+        if not folder:return
+        try:
+            root=Path(folder)
+            report=json.loads((root/'refinement_report.json').read_text(encoding='utf-8'))
+            name,ok=QInputDialog.getText(self,'Identidade própria','Nome do novo plugin:',text='Silver Custom Effect')
+            if not ok:return
+            code,ok=QInputDialog.getText(self,'Identificador VST3','Código único de 4 caracteres (vazio = gerar):')
+            if not ok:return
+            parent=QFileDialog.getExistingDirectory(self,'Pasta pai do novo projeto')
+            if not parent:return
+            question='Confirma autorização para exportar os pesos e o projeto derivado? Não serão enviados ao GitHub automaticamente.'
+            experimental=report.get('quality_target_met') is not True
+            if experimental:question+=' A meta não foi atingida. Exportar somente como experimental?'
+            if QMessageBox.question(self,'Exportação autorizada',question)!=QMessageBox.StandardButton.Yes:return
+            import uuid
+            dest=Path(parent)/('SilverGenerated-'+uuid.uuid4().hex[:8])
+            args=[str(ROOT/'project_generator.py'),str(root),str(dest),'--name',name,'--authorized']
+            if code.strip():args+=['--code',code.strip()]
+            if experimental:args.append('--experimental')
+            program,args=worker_command(args)
+            self.last_folder=dest;self.open.setEnabled(False)
+            self.launch('project',program,args)
+        except (OSError,ValueError,KeyError,TypeError) as e:self.status.setText(str(e))
+
     def change_plot(self,index):
         self.plot.kind='response' if index==0 else 'level';self.plot.update()
 
@@ -253,6 +281,9 @@ class HostDialog(QDialog):
                 report=json.loads(self.result_path.read_text(encoding='utf-8-sig'))
                 self.load_parameters(report['parameters']);self.inspected_class=self.classes.currentData()
                 message=f'{len(self.parameters)} parâmetros. Marque somente os que deseja alterar.'
+            elif op=='project':
+                r=json.loads((self.last_folder/'ValidationReport.json').read_text(encoding='utf-8'))
+                message=f"Projeto gerado: {r['product_name']} | código {r['plugin_code']} | {'experimental' if r['experimental'] else 'meta de seleção atingida'} | compile pelo GitHub Actions."
             elif op=='training':
                 r=json.loads((self.last_folder/'refinement_report.json').read_text(encoding='utf-8'))
                 status='meta atingida' if r['quality_target_met'] else 'meta NÃO atingida; candidato experimental'
