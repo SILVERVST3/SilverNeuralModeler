@@ -25,6 +25,9 @@ Check-Exit
 Check-Exit
 & $exe --worker match_audio "frozen-check/captures/wet_0.wav" "frozen-check/render.wav" "frozen-check/matched.wav"
 Check-Exit
+& $exe --worker auto_train "frozen-check/captures" "frozen-check/auto-train" --epochs 1 --steps 4 --batch 2 --length 256 --threads 2 --alignment-confirmed
+Check-Exit
+if (-not (Test-Path "frozen-check/auto-train/auto_train_report.json")) { throw "Auto Trainer report missing" }
 & $exe --worker demo_dynamics "frozen-check/dynamics" --seconds 2
 Check-Exit
 & $exe --worker train_dynamics "frozen-check/dynamics/train_dry.wav" "frozen-check/dynamics/train_wet.wav" "frozen-check/dynamics/validation_dry.wav" "frozen-check/dynamics/validation_wet.wav" --output "frozen-check/recurrent" --epochs 1 --steps 2 --batch 2 --length 256 --warmup 512 --threads 2 --delay 0 --val-delay 0
