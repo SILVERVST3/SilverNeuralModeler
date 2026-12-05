@@ -26,6 +26,11 @@ $fitDir = Join-Path $env:RUNNER_TEMP 'SilverHostInstalledFIR'
 if ($LASTEXITCODE -ne 0) { throw 'Installed FIR fit failed' }
 if (-not (Test-Path (Join-Path $fitDir 'model.snm'))) { throw 'Unity FIR did not meet target' }
 Remove-Item -LiteralPath $fitDir -Recurse -Force
+$iirDir = Join-Path $env:RUNNER_TEMP 'SilverHostInstalledIIR'
+& $exe --worker iir_fit $checkDir $iirDir --alignment-confirmed
+if ($LASTEXITCODE -ne 0) { throw 'Installed IIR fit failed' }
+if (-not (Test-Path (Join-Path $iirDir 'model.snm'))) { throw 'Unity IIR did not meet target' }
+Remove-Item -LiteralPath $iirDir -Recurse -Force
 $env:QT_QPA_PLATFORM = 'offscreen'
 & $exe --smoke-test
 if ($LASTEXITCODE -ne 0) { throw "Installed app smoke test failed" }
