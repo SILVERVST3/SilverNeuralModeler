@@ -44,7 +44,7 @@ def rank(report):
 
 def refine(capture,output,epochs=20,steps=32,batch=8,length=1024,threads=6,
            lr=.003,seed=2026,target_esr=.01,alignment_confirmed=False,
-           rounds=3,min_improvement=.02,prefer_fir=False,prefer_linear_dsp=False):
+           rounds=3,min_improvement=.02,prefer_fir=False,prefer_linear_dsp=False,prefer_hybrid=False):
     if not alignment_confirmed:raise ValueError('Confirm authorization and alignment before refinement.')
     if not (1<=rounds<=3 and 1<=epochs<=200 and 1<=steps<=200 and 1<=batch<=16
             and 128<=length<=4096 and 1<=threads<=16 and 0<lr<=.1
@@ -61,6 +61,10 @@ def refine(capture,output,epochs=20,steps=32,batch=8,length=1024,threads=6,
         if fixed_inputs(root)[6] in ('linear_flat','linear_colored'):
             from fir_fit import fit_capture
             return fit_capture(root,out,target_esr,alignment_confirmed)
+    if prefer_hybrid and not (root/'captures.json').is_file():
+        if fixed_inputs(root)[6] in ('nonlinear','nonlinear_colored'):
+            from hybrid_fit import refine_hybrid
+            return refine_hybrid(root,out,epochs,steps,batch,length,threads,lr,seed,target_esr,alignment_confirmed,rounds,min_improvement)
     original=snapshot(root)
     out.mkdir(parents=True,exist_ok=False)
     history=[];best=None;best_folder=None;best_report=None;stagnant=0;reason='round_limit'
@@ -126,6 +130,7 @@ def main():
     p.add_argument('--alignment-confirmed',action='store_true')
     p.add_argument('--prefer-fir',action='store_true')
     p.add_argument('--prefer-linear-dsp',action='store_true')
+    p.add_argument('--prefer-hybrid',action='store_true')
     print(json.dumps(refine(**vars(p.parse_args())),indent=2,allow_nan=False),flush=True)
 
 if __name__=='__main__':main()
