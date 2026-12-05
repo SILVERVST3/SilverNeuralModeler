@@ -11,7 +11,7 @@ import struct
 import sys
 import tempfile
 
-ARCH={1:('mlp',353),2:('tcn',1409),3:('drive_mlp',385),4:('lstm8',361),5:('gru8',273),6:('fir1024',1024),7:('iir6',15),8:('mlp_fir',1377)}
+ARCH={1:('mlp',353),2:('tcn',1409),3:('drive_mlp',385),4:('lstm8',361),5:('gru8',273),6:('fir1024',1024),7:('iir6',15),8:('mlp_fir',1377),9:('dual_mlp',417)}
 ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 ENGINE_FILES=('NeuralEngine.h','RateAdapter.h','engine/CMakeLists.txt','engine/Simd.h','engine/Simd.cpp','engine/Avx2.cpp')
 
