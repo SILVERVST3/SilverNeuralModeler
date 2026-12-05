@@ -11,7 +11,7 @@ import struct
 import sys
 import tempfile
 
-ARCH={1:('mlp',353),2:('tcn',1409),3:('drive_mlp',385),4:('lstm8',361),5:('gru8',273),6:('fir1024',1024),7:('iir6',15)}
+ARCH={1:('mlp',353),2:('tcn',1409),3:('drive_mlp',385),4:('lstm8',361),5:('gru8',273),6:('fir1024',1024),7:('iir6',15),8:('mlp_fir',1377)}
 ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 ENGINE_FILES=('NeuralEngine.h','RateAdapter.h','engine/CMakeLists.txt','engine/Simd.h','engine/Simd.cpp','engine/Avx2.cpp')
 
@@ -26,6 +26,8 @@ def parse_model(path):
         raise ValueError('Invalid SNM header.')
     if any(not math.isfinite(v) or abs(v)>1000 for v in struct.unpack_from('<'+str(count)+'f',data,20)):
         raise ValueError('Invalid SNM weights.')
+    if arch==8 and sum(abs(v) for v in struct.unpack_from('<1024f',data,20+353*4))>256:
+        raise ValueError('Excessive hybrid FIR gain.')
     if arch==7:
         weights=struct.unpack_from('<15f',data,20)
         for k in range(0,15,5):
