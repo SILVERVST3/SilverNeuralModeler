@@ -72,7 +72,7 @@ def evaluate(outputs,measurement):
         label='dynamic_or_memory';recommendations=['lstm8','gru8','DSP envelope + filters']
     elif nonlinear:
         label='nonlinear_colored' if colored else 'nonlinear'
-        recommendations=['tcn','mlp'] if colored else ['mlp','tcn']
+        recommendations=['mlp_fir','tcn','mlp'] if colored else ['mlp','tcn','mlp_fir']
     else:
         label='linear_colored' if colored else 'linear_flat'
         recommendations=['iir6','fir1024'] if colored else ['iir6','fir1024']
