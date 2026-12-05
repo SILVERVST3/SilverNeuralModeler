@@ -48,3 +48,17 @@ def test_hybrid_end_to_end(tmp_path):
 
 def test_requires_authorization(tmp_path):
     with pytest.raises(ValueError,match='Confirm'):refine_hybrid(tmp_path,tmp_path/'out')
+
+
+def test_training_only_correction_improves_new_signal():
+    from fir_fit import fit
+    rng=np.random.default_rng(2026)
+    x=rng.normal(0,.15,48000)
+    z=.8*np.tanh(2*x)
+    h=np.zeros(128);h[0]=.7;h[23]=-.2;h[75]=.1
+    y=lfilter(h,[1.],z)
+    found=fit(z,y,128)
+    v=.8*np.tanh(2*rng.normal(0,.25,24000))
+    reference=lfilter(h,[1.],v)
+    corrected=lfilter(found,[1.],v)
+    assert np.mean((corrected-reference)**2)<1e-6*np.mean((v-reference)**2)
