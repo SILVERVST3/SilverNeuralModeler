@@ -15,7 +15,7 @@ from capture_gui import CapturePlot
 class HostDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.11')
+        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.12')
         self.resize(950,720)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -47,7 +47,9 @@ class HostDialog(QDialog):
         form.addRow('Duração do treino (s)',self.seconds)
         self.analyze=QCheckBox('Auto Analyzer — linearidade, repetibilidade e memória')
         self.analyze.setChecked(True);form.addRow(self.analyze)
-        self.sweep_control=QComboBox();form.addRow('Controle contínuo para captura paramétrica',self.sweep_control)
+        self.sweep_control=QComboBox();form.addRow('Controle A para captura paramétrica',self.sweep_control)
+        self.sweep_second=QComboBox();self.sweep_second.addItem('Nenhum — captura de um controle',None)
+        form.addRow('Controle B (opcional)',self.sweep_second)
         self.train_epochs=QSpinBox();self.train_epochs.setRange(1,200);self.train_epochs.setValue(20)
         form.addRow('Épocas iniciais por candidato',self.train_epochs)
         self.refine_rounds=QSpinBox();self.refine_rounds.setRange(1,3);self.refine_rounds.setValue(3)
@@ -79,7 +81,7 @@ class HostDialog(QDialog):
         layout.addWidget(self.curve);self.plot=CapturePlot();layout.addWidget(self.plot,1)
         self.curve.currentIndexChanged.connect(self.change_plot)
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(1000);layout.addWidget(self.log,1)
-        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.table,self.start,self.sweep_button,self.train_epochs,self.refine_rounds,self.auto_train_button,self.project_button,self.validate_button,self.prefer_fir,self.prefer_hybrid]
+        self.controls=[self.host,self.bundle,self.folder,self.found,self.scan,self.authorized,self.inspect,self.classes,self.read_params,self.seconds,self.analyze,self.sweep_control,self.sweep_second,self.table,self.start,self.sweep_button,self.train_epochs,self.refine_rounds,self.auto_train_button,self.project_button,self.validate_button,self.prefer_fir,self.prefer_hybrid]
         self.buttons=[]
 
     def add_path(self,form,label,edit,kind):
@@ -109,7 +111,7 @@ class HostDialog(QDialog):
 
     def clear_parameters(self):
         self.inspected_class=None;self.parameters=[];self.widgets=[]
-        self.table.setRowCount(0);self.sweep_control.clear()
+        self.table.setRowCount(0);self.sweep_control.clear();self.sweep_second.clear();self.sweep_second.addItem('Nenhum — captura de um controle',None)
 
     def paths(self):
         host=Path(self.host.text()).expanduser().resolve()
@@ -153,7 +155,7 @@ class HostDialog(QDialog):
         except (OSError,ValueError) as e:self.status.setText(str(e))
 
     def load_parameters(self,rows):
-        self.table.setRowCount(len(rows));self.parameters=[];self.widgets=[];self.sweep_control.clear()
+        self.table.setRowCount(len(rows));self.parameters=[];self.widgets=[];self.sweep_control.clear();self.sweep_second.clear();self.sweep_second.addItem('Nenhum — captura de um controle',None)
         for i,p in enumerate(rows):
             idx=int(p['index']);value=float(p['normalized'])
             if not math.isfinite(value) or not 0<=value<=1:raise ValueError('Valor de parâmetro inválido.')
@@ -165,7 +167,8 @@ class HostDialog(QDialog):
                 self.table.setItem(i,col,item)
             self.table.setCellWidget(i,3,spin)
             self.parameters.append(idx);self.widgets.append((check,spin))
-            if enabled and not p.get('discrete',False):self.sweep_control.addItem(str(p['name']),idx)
+            if enabled and not p.get('discrete',False):
+                self.sweep_control.addItem(str(p['name']),idx);self.sweep_second.addItem(str(p['name']),idx)
 
     def selected_settings(self):
         return [(idx,spin.value()) for idx,(check,spin) in zip(self.parameters,self.widgets) if check.isChecked() and check.isEnabled()]
@@ -195,15 +198,19 @@ class HostDialog(QDialog):
                 raise ValueError('Leia os parâmetros e selecione um controle contínuo.')
             folder=Path(self.folder.text()).expanduser().resolve()
             if folder.exists():raise ValueError('Escolha uma pasta nova para não sobrescrever dados.')
-            args=[str(ROOT/'host_capture.py'),'sweep',str(host),str(bundle),str(folder),
-                  '--class-index',str(idx),'--control',str(control),'--seconds',str(self.seconds.value()),'--authorized']
+            second=self.sweep_second.currentData()
+            if second==control:raise ValueError('Selecione dois controles distintos.')
+            dual=second is not None
+            args=[str(ROOT/'host_capture.py'),'sweep-two' if dual else 'sweep',str(host),str(bundle),str(folder),
+                  '--class-index',str(idx),'--seconds',str(self.seconds.value()),'--authorized']
+            args+=['--controls',str(control),str(second)] if dual else ['--control',str(control)]
             for k,v in self.selected_settings():
-                if k==control:raise ValueError('Desmarque a alteração fixa do controle escolhido para a varredura.')
+                if k==control or k==second:raise ValueError('Desmarque a alteração fixa do controle escolhido para a varredura.')
                 args+=['--param',f'{k}={v:.8g}']
             self.last_folder=folder;self.open.setEnabled(False)
             self.plot.rows=[];self.plot.update()
             program,args=worker_command(args)
-            self.launch('sweep',program,args)
+            self.launch('multi_sweep' if dual else 'sweep',program,args)
         except (OSError,ValueError) as e:self.status.setText(str(e))
 
     def start_training(self):
@@ -211,7 +218,7 @@ class HostDialog(QDialog):
         chosen=QFileDialog.getExistingDirectory(self,'Selecionar captura concluída',str(self.last_folder or DATA))
         if not chosen:return
         folder=Path(chosen).resolve()
-        if not ((folder/'capture_run.json').is_file() or (folder/'captures.json').is_file()):
+        if not ((folder/'capture_run.json').is_file() or (folder/'captures.json').is_file() or (folder/'multi_captures.json').is_file()):
             self.status.setText('Selecione uma pasta de captura completa.');return
         answer=QMessageBox.question(self,'Verificação da captura',
             'Confirma autorização para modelar este áudio e que verificou o alinhamento e as configurações do plugin?')
@@ -331,9 +338,13 @@ class HostDialog(QDialog):
                 r=json.loads((self.last_folder/'refinement_report.json').read_text(encoding='utf-8'))
                 status='meta atingida' if r['quality_target_met'] else 'meta NÃO atingida; candidato experimental'
                 detail=f"{r['selected_taps']} coeficientes" if r['selected_model']=='fir1024' else f"ciclo {r['selected_round']}"
+                if r['selected_model']=='dual_mlp':detail=f"Dois controles | época {r['selected_epoch']}"
                 if r['selected_model']=='mlp_fir':detail=f"MLP + FIR {r['selected_taps']} coeficientes"
                 if r['selected_model']=='iir6':detail=f"IIR ordem {r['selected_order']}"
                 message=f"Modelagem: {r['selected_model']} | {detail} | ESR {r['worst_validation_esr']:.5g} | {status} | {r['exported_model']}"
+            elif op=='multi_sweep':
+                r=json.loads((self.last_folder/'multi_sweep_report.json').read_text(encoding='utf-8'))
+                message=f"Captura de dois controles: {r['training_count']} posições de treino e {r['validation_count']} de validação. Alertas de alinhamento: {r['alignment_warnings']}. Verifique antes de treinar."
             elif op=='sweep':
                 report=json.loads((self.last_folder/'sweep_report.json').read_text(encoding='utf-8'))
                 message=f"Captura paramétrica: {report['training_count']} posições de treino, {report['validation_count']} de validação. Manifesto captures.json. Alertas de alinhamento: {report['alignment_warnings']}. Verifique antes de treinar no Capture Lab."
