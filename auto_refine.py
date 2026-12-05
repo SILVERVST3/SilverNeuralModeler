@@ -53,6 +53,9 @@ def refine(capture,output,epochs=20,steps=32,batch=8,length=1024,threads=6,
         raise ValueError('Invalid refinement settings.')
     root=Path(capture).resolve();out=Path(output).resolve()
     if not root.is_dir():raise ValueError('Select a completed capture folder.')
+    if (root/'multi_captures.json').is_file():
+        from train_multi import train as train_dual
+        return train_dual(root,out,epochs,steps,batch,length,threads,lr,seed,target_esr,alignment_confirmed)
     if prefer_linear_dsp and not (root/'captures.json').is_file():
         if fixed_inputs(root)[6] in ('linear_flat','linear_colored'):
             from iir_fit import fit_capture
