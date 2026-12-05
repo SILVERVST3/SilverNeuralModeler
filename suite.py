@@ -10,6 +10,8 @@ def worker(name,argv):
         from capture_audio import main
     elif name=='export_model':
         from export_model import main
+    elif name=='train_multi':
+        from train_multi import main
     elif name=='hybrid_fit':
         from hybrid_fit import main
     elif name=='iir_fit':
