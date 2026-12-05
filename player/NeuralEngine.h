@@ -23,7 +23,7 @@ inline bool decode(const void* bytes,std::size_t size,Model& out) noexcept {
     const auto* p=static_cast<const uint8_t*>(bytes);
     if (std::memcmp(p,"SILVERN1",8)!=0 || u32(p+12)!=48000) return false;
     const auto arch=u32(p+8), count=u32(p+16);
-    if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)||(arch==4 && count==361)||(arch==5 && count==273)||(arch==6 && count==firTaps)||(arch==7 && count==15)||(arch==8 && count==1377)) || size!=20+4*count) return false;
+    if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)||(arch==4 && count==361)||(arch==5 && count==273)||(arch==6 && count==firTaps)||(arch==7 && count==15)||(arch==8 && count==1377)||(arch==9 && count==417)) || size!=20+4*count) return false;
     Model candidate; candidate.arch=arch;
     for (uint32_t i=0;i<count;++i) {
         auto bits=u32(p+20+4*i);
@@ -109,7 +109,7 @@ struct Channel {
         const float y=dot(weights,firHistory.data()+firHead,firLength);
         return std::isfinite(y)?y:0.f;
     }
-    float process(float x,const Model& m,float drive=.5f) noexcept {
+    float process(float x,const Model& m,float drive=.5f,float controlB=.5f) noexcept {
         if(!std::isfinite(x)) x=0.f;
         if(m.arch==0) return x;
         if(m.arch==7) {
@@ -133,6 +133,18 @@ struct Channel {
         for(int i=0;i<8;++i) input[i]=input[i+1];
         input[8]=x;
         const auto* w=m.weights.data();
+        if(m.arch==9) {
+            drive=std::isfinite(drive)?std::clamp(drive,0.f,1.f):.5f;
+            controlB=std::isfinite(controlB)?std::clamp(controlB,0.f,1.f):.5f;
+            float out=w[416];
+            for(int j=0;j<32;++j) {
+                float v=w[352+j];
+                for(int k=0;k<9;++k)v+=w[j*11+k]*input[k];
+                v+=w[j*11+9]*drive+w[j*11+10]*controlB;
+                out+=w[384+j]*std::tanh(v);
+            }
+            return std::isfinite(out)?out:0.f;
+        }
         if(m.arch==3) {
             drive=std::isfinite(drive)?std::clamp(drive,0.f,1.f):.5f;
             float out=w[384];
