@@ -5,9 +5,10 @@ int main() {
     std::mt19937 rng(2026);
     std::uniform_real_distribution<float> dist(-.3f,.3f);
     std::cout<<"AVX2 available: "<<silver::avx2Available()<<"\n";
-    for(unsigned arch:{1u,2u,3u,4u,5u}) {
+    for(unsigned arch:{1u,2u,3u,4u,5u,6u,8u}) {
         silver::Model m;m.arch=arch;
         for(auto& w:m.weights)w=dist(rng);
+        if(arch==8)for(int k=353;k<1377;++k)m.weights[k]*=.01f;
         silver::Channel a,b;
         a.dot=silver::selectDot(false);
         b.dot=silver::selectDot(true);

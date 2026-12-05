@@ -1,0 +1,103 @@
+name: Silver Plugin Modeler Host
+on:
+  push:
+    branches: ["develop/plugin-modeler-bootstrap"]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: python -m pip install -r requirements-audio.txt pytest
+      - run: python -m pytest tests/test_host_capture.py tests/test_auto_analyzer.py tests/test_adaptive_capture.py tests/test_project_generator.py tests/test_final_validator.py -q
+      - name: Configure own VST3 and capture host
+        run: cmake -S player -B build-host -A x64 -DSILVER_BUILD_CAPTURE_HOST=ON
+      - name: Build host and test VST3
+        run: |
+          cmake --build build-host --config Release --target SilverPluginHost --parallel 2
+          cmake --build build-host --config Release --target SilverNeuralPlayer_VST3 --parallel 2
+      - name: Measure native VST3 through isolated host
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-host -Recurse -Filter SilverPluginHost.exe | Select-Object -First 1
+          if (-not $exe) { throw 'Host EXE not found' }
+          $bundle = Get-ChildItem 'build-host/SilverNeuralPlayer_artefacts/Release/VST3' -Filter '*.vst3' | Select-Object -First 1
+          if (-not $bundle) { throw 'Test VST3 not found' }
+          python host/test_host.py $exe.FullName $bundle.FullName host-smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Generate independent test project
+        run: python host/generator_fixture.py generator-fixture generated-test
+      - name: Compile generated project and embedded model test
+        run: |
+          cmake -S generated-test -B generated-build -A x64
+          cmake --build generated-build --config Release --target embedded_test SilverGenerated_VST3 --parallel 2
+          ctest --test-dir generated-build -C Release --output-on-failure
+      - name: Verify generated VST3 audio through native host
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-host -Recurse -Filter SilverPluginHost.exe | Select-Object -First 1
+          $bundle = Get-ChildItem 'generated-build/SilverGenerated_artefacts/Release/VST3' -Filter '*.vst3' | Select-Object -First 1
+          if (-not $exe -or -not $bundle) { throw 'Generated test files missing' }
+          & $exe.FullName render $bundle.FullName generator-fixture/host.json 0 generator-fixture/input.wav generator-fixture/output.wav
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import soundfile as sf; import numpy as np; y,r=sf.read('generator-fixture/output.wav'); x,_=sf.read('generator-fixture/input.wav'); from scipy.signal import lfilter; expected=.8*np.tanh(2*np.r_[x,np.zeros(48000)]); assert r==48000 and len(y)==96000 and np.max(np.abs(y-expected))<2e-6"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify both generated control settings through native host
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-host -Recurse -Filter SilverPluginHost.exe | Select-Object -First 1
+          $bundle = Get-ChildItem 'generated-build/SilverGenerated_artefacts/Release/VST3' -Filter '*.vst3' | Select-Object -First 1
+          python host/test_dual_generated.py $exe.FullName $bundle.FullName generator-fixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise final validator against distinct native effects
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-host -Recurse -Filter SilverPluginHost.exe | Select-Object -First 1
+          $original = Get-ChildItem 'build-host/SilverNeuralPlayer_artefacts/Release/VST3' -Filter '*.vst3' | Select-Object -First 1
+          $generated = Get-ChildItem 'generated-build/SilverGenerated_artefacts/Release/VST3' -Filter '*.vst3' | Select-Object -First 1
+          python final_validator.py $exe.FullName $original.FullName $generated.FullName generator-fixture/input.wav final-smoke --authorized --alignment-confirmed --target-esr 0.01
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import json; r=json.load(open('final-smoke/final_validation.json')); assert r['metrics']['esr']>0.01 and not r['quality_target_met']"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Validate generated VST3 with pluginval level 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile pluginval.zip
+          if ((Get-FileHash pluginval.zip -Algorithm SHA256).Hash -ne 'c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab') { throw 'pluginval checksum mismatch' }
+          Expand-Archive pluginval.zip -DestinationPath pluginval-bin
+          $exe = Get-ChildItem pluginval-bin -Recurse -Filter pluginval.exe | Select-Object -First 1
+          $bundle = Get-ChildItem 'generated-build/SilverGenerated_artefacts/Release/VST3' -Filter '*.vst3' | Select-Object -First 1
+          if (-not $exe -or -not $bundle) { throw 'Validation inputs missing' }
+          & $exe.FullName --strictness-level 5 --skip-gui-tests --validate $bundle.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publish generated synthetic VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: Silver-Generated-Synthetic-Test-VST3
+          path: generated-build/SilverGenerated_artefacts/Release/VST3/
+          if-no-files-found: error
+      - name: Publish host EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Silver-Plugin-Host-Windows-x64
+          path: build-host/**/Release/SilverPluginHost.exe
+          if-no-files-found: error
+      - name: Publish smoke test reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: Silver-Plugin-Host-Smoke
+          path: |
+            host-smoke/*.json
+            host-smoke/*.log
+            host-smoke/analysis/*.json
+            host-smoke/analysis/*.log
+            host-smoke/sweep/*.json
+            host-smoke/sweep/*.log
+            final-smoke/*.json
+            final-smoke/*.log
+          if-no-files-found: error

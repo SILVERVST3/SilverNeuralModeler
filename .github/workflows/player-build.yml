@@ -6,7 +6,7 @@ on:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,7 +23,7 @@ jobs:
           cmake -S player -B build-test -A x64 -DSILVER_BUILD_PLUGIN=OFF
           cmake --build build-test --config Release
           ctest --test-dir build-test -C Release --output-on-failure
-      - name: Verify all five architectures against PyTorch
+      - name: Verify neural architectures and FIR against independent Python references
         shell: pwsh
         run: |
           & build-test/Release/neural_parity.exe fixtures/mlp.snm fixtures/mlp.txt
@@ -35,6 +35,14 @@ jobs:
           & build-test/Release/neural_parity.exe fixtures/lstm8.snm fixtures/lstm8.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & build-test/Release/neural_parity.exe fixtures/gru8.snm fixtures/gru8.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build-test/Release/neural_parity.exe fixtures/fir1024.snm fixtures/fir1024.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build-test/Release/neural_parity.exe fixtures/iir6.snm fixtures/iir6.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build-test/Release/neural_parity.exe fixtures/mlp_fir.snm fixtures/mlp_fir.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build-test/Release/neural_parity.exe fixtures/dual_mlp.snm fixtures/dual_mlp.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Benchmark stereo engine instances
         shell: pwsh
@@ -49,9 +57,9 @@ jobs:
           path: engine_performance.csv
           if-no-files-found: error
       - name: Configure VST3
-        run: cmake -S player -B build-player -A x64
+        run: cmake -S player -B build-player -A x64 -DSILVER_BUILD_CAPTURE_HOST=ON
       - name: Build VST3
-        run: cmake --build build-player --config Release --target SilverNeuralPlayer_VST3 --parallel 2
+        run: cmake --build build-player --config Release --target SilverNeuralPlayer_VST3 SilverPluginHost --parallel 2
       - name: Validate VST3 with pluginval (level 5)
         shell: pwsh
         run: |
@@ -97,6 +105,6 @@ jobs:
       - name: Upload experimental installer
         uses: actions/upload-artifact@v4
         with:
-          name: Silver-Neural-Suite-1.0.1-preview-Windows-x64
+          name: Silver-Neural-Suite-1.1.4-preview-Windows-x64
           path: installer-output/
           if-no-files-found: error
