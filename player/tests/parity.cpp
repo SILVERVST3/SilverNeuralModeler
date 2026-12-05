@@ -30,6 +30,12 @@ int main(int argc,char** argv) {
     }
     std::cout<<"samples="<<n<<" max_error="<<maxError<<"\n";
     if(!fixture.eof()||n<1000||maxError>3e-5) return 6;
+    if(m.arch==7) {
+        auto invalid=data;auto saved=m;
+        // First denominator a2 = 1.0f, little endian: poles violate stability margin.
+        invalid[36]=0;invalid[37]=0;invalid[38]=char(0x80);invalid[39]=char(0x3f);
+        if(decode(invalid.data(),invalid.size(),m)||m.arch!=saved.arch||m.weights!=saved.weights)return 9;
+    }
     // Invalid model must not mutate the current model.
     auto copy=m;data[0]=0;
     if(decode(data.data(),data.size(),m)||m.arch!=copy.arch||m.weights!=copy.weights) return 7;
