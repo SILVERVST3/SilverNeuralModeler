@@ -70,28 +70,29 @@ struct RateChannel {
         }
     };
     struct Frame {float dry,wet;};
-    Ring raw,driven,control,neural;
+    Ring raw,driven,control,controlB,neural;
     Channel engine;
     int64_t hostIndex=0,nextModel=0;
     void reset(const Model& m) noexcept {
-        raw.clear();driven.clear();control.clear();neural.clear();
+        raw.clear();driven.clear();control.clear();controlB.clear();neural.clear();
         hostIndex=nextModel=0;engine.reset(m);
     }
     // A model change preserves the host clock and dry delay. Reset wet history only.
     void changeModel(const Model& m) noexcept {neural.clear();engine.reset(m);}
-    Frame process(float x,float gain,float drive,const Model& m,const RateConfig& cfg) noexcept {
+    Frame process(float x,float gain,float drive,const Model& m,const RateConfig& cfg,float b=.5f) noexcept {
         if(!std::isfinite(x))x=0;
         if(!cfg.valid)return {x,x};
-        if(cfg.rate==48000)return {x,engine.process(x*gain,m,drive)};
+        if(cfg.rate==48000)return {x,engine.process(x*gain,m,drive,b)};
         const auto n=hostIndex++;
-        raw.put(n,x);driven.put(n,x*gain);control.put(n,drive);
+        raw.put(n,x);driven.put(n,x*gain);control.put(n,drive);controlB.put(n,b);
         while((nextModel*cfg.down)/cfg.up+RateConfig::radius<=n) {
             const auto pos=nextModel*cfg.down;
             const auto i=pos/cfg.up;
             const float f=float(pos%cfg.up)/cfg.up;
             const float d=control.get(i)*(1-f)+control.get(i+1)*f;
             const float v=driven.interpolate(pos,cfg.up,cfg.in);
-            float y=engine.process(v,m,d);
+            const float cb=controlB.get(i)*(1-f)+controlB.get(i+1)*f;
+            float y=engine.process(v,m,d,cb);
             if(!std::isfinite(y))y=0;
             neural.put(nextModel++,y);
         }
