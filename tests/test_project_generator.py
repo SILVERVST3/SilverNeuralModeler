@@ -18,7 +18,7 @@ def fixture(root,arch=1,accepted=True):
     (root/'refinement_report.json').write_text(json.dumps(report))
     return model
 
-@pytest.mark.parametrize('arch',range(1,7))
+@pytest.mark.parametrize('arch',range(1,8))
 def test_generated_project(tmp_path,arch):
     model=fixture(tmp_path/'run',arch)
     out=tmp_path/'project'
@@ -48,3 +48,9 @@ def test_reject_tampering(tmp_path):
     with (root/'model.snm').open('ab') as f:f.write(b'X')
     with pytest.raises(ValueError):generate(root,tmp_path/'p','Silver Test',authorized=True)
     assert not (tmp_path/'p').exists()
+
+
+def test_unstable_iir_rejected(tmp_path):
+    model=struct.pack('<8sIII',b'SILVERN1',7,48000,15)+struct.pack('<15f',1,0,0,0,1,1,0,0,0,0,1,0,0,0,0)
+    path=tmp_path/'bad.snm';path.write_bytes(model)
+    with pytest.raises(ValueError,match='stability'):parse_model(path)
