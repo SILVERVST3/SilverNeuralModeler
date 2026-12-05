@@ -15,7 +15,7 @@ from capture_gui import CapturePlot
 class HostDialog(QDialog):
     def __init__(self,parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.9')
+        self.setWindowTitle('Silver Plugin Modeler — Host Lab 0.10')
         self.resize(950,720)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -52,7 +52,7 @@ class HostDialog(QDialog):
         form.addRow('Épocas iniciais por candidato',self.train_epochs)
         self.refine_rounds=QSpinBox();self.refine_rounds.setRange(1,3);self.refine_rounds.setValue(3)
         form.addRow('Ciclos máximos de refinamento',self.refine_rounds)
-        self.prefer_fir=QCheckBox('Priorizar FIR em capturas lineares fixas')
+        self.prefer_fir=QCheckBox('Priorizar DSP IIR/FIR em capturas lineares fixas')
         self.prefer_fir.setChecked(True);form.addRow(self.prefer_fir)
         self.inspect.clicked.connect(self.inspect_plugin)
         self.read_params.clicked.connect(self.inspect_parameters)
@@ -218,7 +218,7 @@ class HostDialog(QDialog):
         dest=folder/('auto-train-'+uuid.uuid4().hex[:8])
         args=[str(ROOT/'auto_refine.py'),str(folder),str(dest),
               '--epochs',str(self.train_epochs.value()),'--rounds',str(self.refine_rounds.value()),'--alignment-confirmed']
-        if self.prefer_fir.isChecked():args.append('--prefer-fir')
+        if self.prefer_fir.isChecked():args.append('--prefer-linear-dsp')
         program,args=worker_command(args)
         self.last_folder=dest;self.open.setEnabled(False)
         self.launch('training',program,args)
@@ -328,6 +328,7 @@ class HostDialog(QDialog):
                 r=json.loads((self.last_folder/'refinement_report.json').read_text(encoding='utf-8'))
                 status='meta atingida' if r['quality_target_met'] else 'meta NÃO atingida; candidato experimental'
                 detail=f"{r['selected_taps']} coeficientes" if r['selected_model']=='fir1024' else f"ciclo {r['selected_round']}"
+                if r['selected_model']=='iir6':detail=f"IIR ordem {r['selected_order']}"
                 message=f"Modelagem: {r['selected_model']} | {detail} | ESR {r['worst_validation_esr']:.5g} | {status} | {r['exported_model']}"
             elif op=='sweep':
                 report=json.loads((self.last_folder/'sweep_report.json').read_text(encoding='utf-8'))
