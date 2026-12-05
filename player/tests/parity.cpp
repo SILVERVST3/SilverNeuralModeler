@@ -20,10 +20,11 @@ int main(int argc,char** argv) {
     if(!decode(data.data(),data.size(),m)) return 4;
     std::ifstream fixture(argv[2]);
     Channel c;c.reset(m);
-    float x,y,d=.5f; std::size_t n=0; double maxError=0;
+    float x,y,d=.5f,b=.5f; std::size_t n=0; double maxError=0;
     while(fixture>>x>>y) {
         if(m.arch==3 && !(fixture>>d))return 8;
-        float actual=c.process(x,m,d);
+        if(m.arch==9 && !(fixture>>d>>b))return 8;
+        float actual=c.process(x,m,d,b);
         if(!std::isfinite(actual)) return 5;
         maxError=std::max(maxError,std::abs(double(actual)-y));
         ++n;
