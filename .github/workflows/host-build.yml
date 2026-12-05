@@ -44,7 +44,7 @@ jobs:
           if (-not $exe -or -not $bundle) { throw 'Generated test files missing' }
           & $exe.FullName render $bundle.FullName generator-fixture/host.json 0 generator-fixture/input.wav generator-fixture/output.wav
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -c "import soundfile as sf; import numpy as np; y,r=sf.read('generator-fixture/output.wav'); x,_=sf.read('generator-fixture/input.wav'); from scipy.signal import lfilter; h=np.zeros(81); h[0]=.55; h[17]=-.15; h[80]=.1; expected=lfilter(h,[1.],np.r_[x,np.zeros(48000)]); assert r==48000 and len(y)==96000 and np.max(np.abs(y-expected))<2e-6"
+          python -c "import soundfile as sf; import numpy as np; y,r=sf.read('generator-fixture/output.wav'); x,_=sf.read('generator-fixture/input.wav'); from scipy.signal import lfilter; expected=lfilter(np.array([.1,.1],dtype=np.float32).astype(float),np.array([1.,-.8],dtype=np.float32).astype(float),np.r_[x,np.zeros(48000)]); assert r==48000 and len(y)==96000 and np.max(np.abs(y-expected))<2e-6"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Exercise final validator against distinct native effects
         shell: pwsh
