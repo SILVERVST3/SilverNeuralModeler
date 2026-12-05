@@ -50,3 +50,13 @@ h[0]=.75
 (out/'fir1024.snm').write_bytes(struct.pack('<8sIII',b'SILVERN1',6,48000,1024)+h.tobytes())
 y=lfilter(h.astype('float64'),[1.],x.numpy().astype('float64'))
 np.savetxt(out/'fir1024.txt',np.column_stack((x.numpy(),y)),fmt='%.9g')
+
+# Quantized SOS reference at low frequency with independently computed output.
+from scipy.signal import butter,sosfilt
+sos=butter(2,60,fs=48000,output='sos')
+w=np.tile(np.array([1,0,0,0,0],dtype='<f4'),(3,1))
+w[0]=sos[0,[0,1,2,4,5]]
+(out/'iir6.snm').write_bytes(struct.pack('<8sIII',b'SILVERN1',7,48000,15)+w.tobytes())
+q=np.column_stack((w[:,:3],np.ones(3),w[:,3:]))
+y=sosfilt(q,x.numpy().astype('float64'))
+np.savetxt(out/'iir6.txt',np.column_stack((x.numpy(),y)),fmt='%.9g')
