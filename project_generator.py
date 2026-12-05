@@ -11,7 +11,7 @@ import struct
 import sys
 import tempfile
 
-ARCH={1:('mlp',353),2:('tcn',1409),3:('drive_mlp',385),4:('lstm8',361),5:('gru8',273),6:('fir1024',1024)}
+ARCH={1:('mlp',353),2:('tcn',1409),3:('drive_mlp',385),4:('lstm8',361),5:('gru8',273),6:('fir1024',1024),7:('iir6',15)}
 ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 ENGINE_FILES=('NeuralEngine.h','RateAdapter.h','engine/CMakeLists.txt','engine/Simd.h','engine/Simd.cpp','engine/Avx2.cpp')
 
@@ -26,6 +26,11 @@ def parse_model(path):
         raise ValueError('Invalid SNM header.')
     if any(not math.isfinite(v) or abs(v)>1000 for v in struct.unpack_from('<'+str(count)+'f',data,20)):
         raise ValueError('Invalid SNM weights.')
+    if arch==7:
+        weights=struct.unpack_from('<15f',data,20)
+        for k in range(0,15,5):
+            a=weights[k+3]/.9999;b=weights[k+4]/.9999**2
+            if abs(b)>=1 or 1+a+b<=0 or 1-a+b<=0:raise ValueError('IIR poles outside stability margin.')
     return data,arch
 
 def generate(run,output,name,code=None,authorized=False,experimental=False):
