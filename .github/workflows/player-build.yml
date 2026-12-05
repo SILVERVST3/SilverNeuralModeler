@@ -40,6 +40,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & build-test/Release/neural_parity.exe fixtures/iir6.snm fixtures/iir6.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build-test/Release/neural_parity.exe fixtures/mlp_fir.snm fixtures/mlp_fir.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Benchmark stereo engine instances
         shell: pwsh
         run: |
