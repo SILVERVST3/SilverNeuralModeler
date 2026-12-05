@@ -10,6 +10,8 @@ def worker(name,argv):
         from capture_audio import main
     elif name=='export_model':
         from export_model import main
+    elif name=='iir_fit':
+        from iir_fit import main
     elif name=='fir_fit':
         from fir_fit import main
     elif name=='final_validator':
