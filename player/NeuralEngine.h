@@ -23,13 +23,20 @@ inline bool decode(const void* bytes,std::size_t size,Model& out) noexcept {
     const auto* p=static_cast<const uint8_t*>(bytes);
     if (std::memcmp(p,"SILVERN1",8)!=0 || u32(p+12)!=48000) return false;
     const auto arch=u32(p+8), count=u32(p+16);
-    if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)||(arch==4 && count==361)||(arch==5 && count==273)||(arch==6 && count==firTaps)) || size!=20+4*count) return false;
+    if (!((arch==1 && count==353)||(arch==2 && count==1409)||(arch==3 && count==385)||(arch==4 && count==361)||(arch==5 && count==273)||(arch==6 && count==firTaps)||(arch==7 && count==15)) || size!=20+4*count) return false;
     Model candidate; candidate.arch=arch;
     for (uint32_t i=0;i<count;++i) {
         auto bits=u32(p+20+4*i);
         float v; std::memcpy(&v,&bits,4);
         if (!std::isfinite(v)||std::abs(v)>1000.f) return false;
         candidate.weights[i]=v;
+    }
+    if(arch==7) {
+        constexpr double limit=.9999;
+        for(int k=0;k<15;k+=5) {
+            const double a=candidate.weights[k+3]/limit,b=candidate.weights[k+4]/(limit*limit);
+            if(std::abs(b)>=1. || 1.+a+b<=0. || 1.-a+b<=0.)return false;
+        }
     }
     out=candidate; return true;
 }
@@ -41,6 +48,7 @@ struct Channel {
     // Construct/configure outside the real-time callback.
     Dot dot=selectDot();
     std::array<float,9> input{};
+    std::array<double,6> iirState{};
     std::array<float,2*firTaps> firHistory{};
     std::size_t firHead=0,firLength=firTaps;
     std::array<float,8> hidden{},cell{};
@@ -50,6 +58,7 @@ struct Channel {
     std::array<std::array<float,16>,5> first{};
     void reset(const Model& m) noexcept {
         input.fill(0.f);hidden.fill(0.f);cell.fill(0.f);
+        iirState.fill(0.);
         firHistory.fill(0.f);firHead=0;firLength=firTaps;
         if(m.arch==6)while(firLength>1&&m.weights[firLength-1]==0.f)--firLength;
         for(auto& frame:first) {
@@ -90,6 +99,22 @@ struct Channel {
     float process(float x,const Model& m,float drive=.5f) noexcept {
         if(!std::isfinite(x)) x=0.f;
         if(m.arch==0) return x;
+        if(m.arch==7) {
+            double y=x;
+            for(int k=0;k<3;++k) {
+                const auto* w=m.weights.data()+5*k;
+                const double v=w[0]*y+iirState[2*k];
+                const double s1=w[1]*y-w[3]*v+iirState[2*k+1];
+                const double s2=w[2]*y-w[4]*v;
+                if(!std::isfinite(v)||!std::isfinite(s1)||!std::isfinite(s2)||std::abs(v)>1e6||std::abs(s1)>1e6||std::abs(s2)>1e6) {
+                    iirState.fill(0.);return 0.f;
+                }
+                iirState[2*k]=std::abs(s1)<1e-30?0.:s1;
+                iirState[2*k+1]=std::abs(s2)<1e-30?0.:s2;
+                y=v;
+            }
+            return float(y);
+        }
         if(m.arch==6) {
             firHead=(firHead+firTaps-1)%firTaps;
             firHistory[firHead]=firHistory[firHead+firTaps]=x;
