@@ -13,8 +13,11 @@ public:
                 juce::String(id).toUpperCase(),juce::NormalisableRange<float>(-24.f,24.f,.1f),0.f));
         p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"mix",1},"Mix",
                 juce::NormalisableRange<float>(0.f,100.f,.1f),100.f));
-        if constexpr (embedded::architecture==3)
+        if constexpr (embedded::architecture==3||embedded::architecture==9)
             p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"control",1},"Model Control",
+                juce::NormalisableRange<float>(0.f,100.f,.1f),50.f));
+        if constexpr (embedded::architecture==9)
+            p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"controlB",1},"Model Control B",
                 juce::NormalisableRange<float>(0.f,100.f,.1f),50.f));
         p.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bypass",1},"Bypass",false));
         return p;
@@ -23,7 +26,7 @@ public:
             .withOutput("Output",juce::AudioChannelSet::stereo(),true)),params(*this,nullptr,"SILVER_GENERATED",layout()) {
         valid=silver::decode(embedded::bytes.data(),embedded::bytes.size(),model);
         in=params.getRawParameterValue("input");out=params.getRawParameterValue("output");
-        mix=params.getRawParameterValue("mix");control=params.getRawParameterValue("control");bypass=params.getRawParameterValue("bypass");
+        mix=params.getRawParameterValue("mix");control=params.getRawParameterValue("control");controlB=params.getRawParameterValue("controlB");bypass=params.getRawParameterValue("bypass");
     }
     const juce::String getName() const override {return JucePlugin_Name;}
     bool acceptsMidi() const override {return false;}
@@ -45,10 +48,11 @@ public:
     void prepareToPlay(double rate,int) override {
         supported.store(config.prepare(rate)&&valid);
         for(auto& c:channels)c.reset(model);
-        for(auto* s:{&ig,&og,&wet,&drive})s->reset(rate,.02);
+        for(auto* s:{&ig,&og,&wet,&drive,&second})s->reset(rate,.02);
         ig.setCurrentAndTargetValue(gain(in->load()));og.setCurrentAndTargetValue(gain(out->load()));
         wet.setCurrentAndTargetValue(bypass->load()>.5f?0.f:mix->load()*.01f);
         drive.setCurrentAndTargetValue(control?control->load()*.01f:.5f);
+        second.setCurrentAndTargetValue(controlB?controlB->load()*.01f:.5f);
         setLatencySamples(config.latency);
     }
     void releaseResources() override {}
@@ -72,8 +76,8 @@ private:
     silver::RateConfig config;
     std::array<silver::RateChannel,2> channels{};
     bool valid=false;
-    std::atomic<float>* in=nullptr,*out=nullptr,*mix=nullptr,*control=nullptr,*bypass=nullptr;
-    juce::SmoothedValue<float> ig,og,wet,drive;
+    std::atomic<float>* in=nullptr,*out=nullptr,*mix=nullptr,*control=nullptr,*controlB=nullptr,*bypass=nullptr;
+    juce::SmoothedValue<float> ig,og,wet,drive,second;
     static float gain(float v) noexcept {return juce::Decibels::decibelsToGain(v);}
     void process(juce::AudioBuffer<float>& b,bool hostBypass) noexcept {
         juce::ScopedNoDenormals guard;
@@ -82,11 +86,12 @@ private:
         ig.setTargetValue(gain(in->load()));og.setTargetValue(gain(out->load()));
         wet.setTargetValue((hostBypass||bypass->load()>.5f)?0.f:mix->load()*.01f);
         drive.setTargetValue(control?control->load()*.01f:.5f);
+        second.setTargetValue(controlB?controlB->load()*.01f:.5f);
         const bool active=supported.load();
         for(int n=0;n<b.getNumSamples();++n) {
-            const float i=ig.getNextValue(),o=og.getNextValue(),m=wet.getNextValue(),d=drive.getNextValue();
+            const float i=ig.getNextValue(),o=og.getNextValue(),m=wet.getNextValue(),d=drive.getNextValue(),cb=second.getNextValue();
             for(int c=0;c<count;++c) {
-                auto f=channels[c].process(b.getSample(c,n),i,d,model,config);
+                auto f=channels[c].process(b.getSample(c,n),i,d,model,config,cb);
                 float y=f.dry;
                 if(active&&!hostBypass&&std::isfinite(f.wet))y=f.dry+(f.wet*o-f.dry)*m;
                 b.setSample(c,n,std::isfinite(y)?y:f.dry);
@@ -101,7 +106,7 @@ public:
         title.setText(JucePlugin_Name,juce::dontSendNotification);
         title.setFont(juce::Font(juce::FontOptions(22.f,juce::Font::bold)));
         addAndMakeVisible(title);addAndMakeVisible(status);
-        const int count=embedded::architecture==3?4:3;
+        const int count=embedded::architecture==9?5:embedded::architecture==3?4:3;
         for(int i=0;i<count;++i) {
             auto& s=sliders[i];auto& l=labels[i];
             s.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
@@ -122,7 +127,7 @@ public:
         auto r=getLocalBounds().reduced(16);
         title.setBounds(r.removeFromTop(34));status.setBounds(r.removeFromTop(28));
         bypass.setBounds(r.removeFromBottom(25).removeFromRight(100));
-        const int count=embedded::architecture==3?4:3,w=r.getWidth()/count;
+        const int count=embedded::architecture==9?5:embedded::architecture==3?4:3,w=r.getWidth()/count;
         for(int i=0;i<count;++i) {auto col=r.removeFromLeft(w);labels[i].setBounds(col.removeFromTop(25));sliders[i].setBounds(col);}
     }
 private:
@@ -132,13 +137,13 @@ private:
     }
     using Attachment=juce::AudioProcessorValueTreeState::SliderAttachment;
     Generated& processor;
-    const char* ids[4]={"input","output","mix","control"};
-    const char* names[4]={"INPUT","OUTPUT","MIX","CONTROL"};
+    const char* ids[5]={"input","output","mix","control","controlB"};
+    const char* names[5]={"INPUT","OUTPUT","MIX","CTRL A","CTRL B"};
     juce::Label title,status;
-    std::array<juce::Label,4> labels;
-    std::array<juce::Slider,4> sliders;
+    std::array<juce::Label,5> labels;
+    std::array<juce::Slider,5> sliders;
     juce::ToggleButton bypass;
-    std::array<std::unique_ptr<Attachment>,4> attachments;
+    std::array<std::unique_ptr<Attachment>,5> attachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
 };
 juce::AudioProcessorEditor* Generated::createEditor(){return new Editor(*this);}
