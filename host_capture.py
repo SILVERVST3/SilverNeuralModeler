@@ -94,9 +94,16 @@ def main():
     w.add_argument('--seconds',type=int,default=30);w.add_argument('--timeout',type=int,default=300)
     w.add_argument('--threshold',type=float,default=.03);w.add_argument('--max-extra',type=int,choices=[0,1,2],default=2)
     w.add_argument('--authorized',action='store_true')
+    m=sub.add_parser('sweep-two');m.add_argument('host');m.add_argument('bundle');m.add_argument('folder')
+    m.add_argument('--class-index',type=int,default=0);m.add_argument('--controls',type=int,nargs=2,required=True)
+    m.add_argument('--param',action='append',type=setting,default=[]);m.add_argument('--seconds',type=int,default=15)
+    m.add_argument('--timeout',type=int,default=300);m.add_argument('--authorized',action='store_true')
     a=p.parse_args()
     if a.mode=='scan':result=discover(a.roots or defaults())
     elif a.mode=='capture':result=capture(a.host,a.bundle,a.folder,a.class_index,a.param,a.seconds,a.timeout,a.authorized,a.analyze)
+    elif a.mode=='sweep-two':
+        from multi_capture import sweep_two
+        result=sweep_two(a.host,a.bundle,a.folder,a.class_index,a.controls,a.param,a.seconds,a.timeout,a.authorized)
     else:
         from adaptive_capture import sweep
         result=sweep(a.host,a.bundle,a.folder,a.class_index,a.control,a.param,a.seconds,a.timeout,
