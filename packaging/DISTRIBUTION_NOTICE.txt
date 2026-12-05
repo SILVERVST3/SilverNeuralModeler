@@ -1,4 +1,4 @@
-Silver Neural Suite 1.1.3-preview — experimental local testing only.
+Silver Neural Suite 1.1.4-preview — experimental local testing only.
 The installer is not code-signed and has not been approved for public commercial distribution.
 Third-party components include Python, PyTorch, NumPy, SciPy, SoundFile/libsndfile, Qt/PySide6, JUCE, PyInstaller and Inno Setup. Review applicable licenses, notices, redistribution and source-availability obligations before distributing. The collected dependency inventory and notices are preliminary, not a complete compliance audit. Consult JUCE licensing in particular before proprietary distribution.
 Demo models were trained on synthetic signals and do not represent commercial equipment. Keep monitoring volume low; models can produce unexpected gain or DC.
