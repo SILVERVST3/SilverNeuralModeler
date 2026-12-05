@@ -25,8 +25,20 @@ def fit(x,y,length=TAPS,ridge=1e-7):
     r=correlate(x,x,method='fft')[n-1:n-1+length].copy()
     q=correlate(y,x,method='fft')[n-1:n-1+length]
     if r[0]/n<1e-10:raise ValueError('Silent training source.')
-    r[0]*=1+ridge
+    regularization=r[0]*ridge
+    r[0]+=regularization
     h=solve_toeplitz((r,r),q,check_finite=True)
+    # Finite-record normal matrix differs from the Toeplitz approximation
+    # near the end of the recording. Refine with the exact residual gradient.
+    for _ in range(2):
+        residual=y-fftconvolve(x,h)[:n]
+        gradient=correlate(residual,x,method='fft')[n-1:n-1+length]-regularization*h
+        candidate=h+solve_toeplitz((r,r),gradient,check_finite=True)
+        old=np.dot(residual,residual)+regularization*np.dot(h,h)
+        error=y-fftconvolve(x,candidate)[:n]
+        new=np.dot(error,error)+regularization*np.dot(candidate,candidate)
+        if not np.isfinite(new) or new>=old:break
+        h=candidate
     if not np.isfinite(h).all() or np.max(np.abs(h))>1000 or np.sum(np.abs(h))>256:
         raise ValueError('Unstable or excessively large FIR coefficients.')
     return np.pad(h,(0,TAPS-length)).astype('<f4')
