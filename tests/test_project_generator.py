@@ -18,7 +18,7 @@ def fixture(root,arch=1,accepted=True):
     (root/'refinement_report.json').write_text(json.dumps(report))
     return model
 
-@pytest.mark.parametrize('arch',range(1,8))
+@pytest.mark.parametrize('arch',range(1,9))
 def test_generated_project(tmp_path,arch):
     model=fixture(tmp_path/'run',arch)
     out=tmp_path/'project'
