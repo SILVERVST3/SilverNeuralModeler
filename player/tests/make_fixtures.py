@@ -67,3 +67,13 @@ h=np.zeros(1024,dtype='<f4');h[0]=.75;h[19]=-.1;h[1023]=.025
 (out/'mlp_fir.snm').write_bytes(struct.pack('<8sIII',b'SILVERN1',8,48000,1377)+w.tobytes()+h.tobytes())
 y=lfilter(h.astype('float64'),[1.],.8*np.tanh(2*x.numpy().astype('float64')))
 np.savetxt(out/'mlp_fir.txt',np.column_stack((x.numpy(),y)),fmt='%.9g')
+
+# Independent dual MLP reference with both controls varying between samples.
+from train_multi import DualMLP,export
+m=DualMLP().eval()
+(out/'dual_mlp.snm').write_bytes(export(m))
+a=torch.linspace(0,1,len(x));b=.5+.5*torch.sin(torch.linspace(0,30,len(x)))
+with torch.no_grad():
+    windows=torch.nn.functional.pad(x,(8,0)).unfold(0,9,1)
+    z=m.net(torch.cat((windows,a[:,None],b[:,None]),dim=-1)).squeeze(-1)
+np.savetxt(out/'dual_mlp.txt',torch.stack((x,z,a,b),1).numpy(),fmt='%.9g')
