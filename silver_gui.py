@@ -95,7 +95,7 @@ class LossChart(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('Silver Neural Modeler | v1.1.1 preview')
+        self.setWindowTitle('Silver Neural Modeler | v1.1.2 preview')
         self.resize(1100,730)
         self.process=QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
