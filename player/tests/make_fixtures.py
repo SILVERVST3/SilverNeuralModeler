@@ -60,3 +60,10 @@ w[0]=sos[0,[0,1,2,4,5]]
 q=np.column_stack((w[:,:3],np.ones(3),w[:,3:]))
 y=sosfilt(q,x.numpy().astype('float64'))
 np.savetxt(out/'iir6.txt',np.column_stack((x.numpy(),y)),fmt='%.9g')
+
+# Hybrid analytic neural + FIR reference, independent of C++ sample loop.
+w=np.zeros(353,dtype='<f4');w[8]=2.;w[320]=.8
+h=np.zeros(1024,dtype='<f4');h[0]=.75;h[19]=-.1;h[1023]=.025
+(out/'mlp_fir.snm').write_bytes(struct.pack('<8sIII',b'SILVERN1',8,48000,1377)+w.tobytes()+h.tobytes())
+y=lfilter(h.astype('float64'),[1.],.8*np.tanh(2*x.numpy().astype('float64')))
+np.savetxt(out/'mlp_fir.txt',np.column_stack((x.numpy(),y)),fmt='%.9g')
