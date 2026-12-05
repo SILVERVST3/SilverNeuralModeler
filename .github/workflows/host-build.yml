@@ -44,7 +44,14 @@ jobs:
           if (-not $exe -or -not $bundle) { throw 'Generated test files missing' }
           & $exe.FullName render $bundle.FullName generator-fixture/host.json 0 generator-fixture/input.wav generator-fixture/output.wav
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -c "import soundfile as sf; import numpy as np; y,r=sf.read('generator-fixture/output.wav'); x,_=sf.read('generator-fixture/input.wav'); from scipy.signal import lfilter; h=np.zeros(1024); h[0]=.75; h[19]=-.1; h[1023]=.025; expected=lfilter(h,[1.],.8*np.tanh(2*np.r_[x,np.zeros(48000)])); assert r==48000 and len(y)==96000 and np.max(np.abs(y-expected))<2e-6"
+          python -c "import soundfile as sf; import numpy as np; y,r=sf.read('generator-fixture/output.wav'); x,_=sf.read('generator-fixture/input.wav'); from scipy.signal import lfilter; expected=.8*np.tanh(2*np.r_[x,np.zeros(48000)]); assert r==48000 and len(y)==96000 and np.max(np.abs(y-expected))<2e-6"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify both generated control settings through native host
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-host -Recurse -Filter SilverPluginHost.exe | Select-Object -First 1
+          $bundle = Get-ChildItem 'generated-build/SilverGenerated_artefacts/Release/VST3' -Filter '*.vst3' | Select-Object -First 1
+          python host/test_dual_generated.py $exe.FullName $bundle.FullName generator-fixture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Exercise final validator against distinct native effects
         shell: pwsh
